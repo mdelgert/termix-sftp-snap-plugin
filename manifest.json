@@ -1,0 +1,198 @@
+{
+  "id": "sftp-snap",
+  "name": "SFTP Snap",
+  "version": "0.1.0",
+  "description": "Native restic backups from your hosts to an SFTP target: test, init, back up on a schedule, browse snapshots and restore, with restic's real errors shown.",
+  "author": {
+    "name": "Matthew Elgert"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/mdelgert/termix-sftp-snap-plugin",
+  "docs": "https://github.com/mdelgert/termix-sftp-snap-plugin/tree/main/docs",
+  "category": "Files & Transfer",
+  "icon": "HardDriveUpload",
+  "features": [
+    "SFTP only: restic's native sftp: backend, custom ports and IPv6 included",
+    "Log in to the target with a pasted key, a saved Termix host's key, or the source host's own ssh setup",
+    "Repository password and keys kept in Termix's encrypted secrets, never on a command line",
+    "Test connection (restic cat config) and Init repo (restic init) buttons",
+    "Backup jobs with paths, excludes, daily/weekly/custom cron schedules and keep-last/daily/weekly/monthly retention",
+    "Run backup now; long runs are detached on the host and polled, with run history and logs",
+    "Browse snapshots one folder at a time (never a recursive listing) and restore all or chosen paths",
+    "restic's real exit code and stderr shown on every failure, with a hint",
+    "Operations for Automations and Operations Center: run backup, list snapshots, restore"
+  ],
+  "env": [],
+  "engine": {
+    "termix": ">=26.11.2-0",
+    "api": "^2.0.0"
+  },
+  "capabilities": [
+    "ui:surface",
+    "network:serve",
+    "hosts:read",
+    "ssh:connect",
+    "credentials:use",
+    "kv:own",
+    "secrets:own",
+    "users:impersonate",
+    "operations:provide"
+  ],
+  "sandbox": {
+    "schedules": [
+      {
+        "id": "schedule",
+        "every": 30000
+      },
+      {
+        "id": "poll",
+        "every": 15000
+      }
+    ],
+    "events": []
+  },
+  "contributes": {
+    "tabs": [
+      {
+        "id": "sftp-snap",
+        "titleKey": "tab.title",
+        "icon": "HardDriveUpload",
+        "openFrom": ["rail", "palette"]
+      }
+    ],
+    "permissions": [
+      {
+        "name": "use",
+        "titleKey": "permissions.use.title",
+        "descriptionKey": "permissions.use.description",
+        "defaultRoles": ["admin", "user"]
+      }
+    ],
+    "operations": {
+      "actions": [
+        {
+          "id": "sftp-snap.list-jobs",
+          "titleKey": "operations.listJobs.title",
+          "icon": "List",
+          "scope": "server",
+          "risk": "read",
+          "permission": "use",
+          "surfaces": {
+            "palette": false
+          }
+        },
+        {
+          "id": "sftp-snap.run-backup",
+          "titleKey": "operations.runBackup.title",
+          "icon": "Play",
+          "scope": "server",
+          "risk": "change",
+          "permission": "use",
+          "dryRun": "describe",
+          "timeoutMs": 3600000,
+          "inputs": [
+            {
+              "key": "job",
+              "type": "string",
+              "labelKey": "operations.runBackup.job",
+              "required": true
+            },
+            {
+              "key": "wait",
+              "type": "boolean",
+              "labelKey": "operations.runBackup.wait",
+              "default": true
+            }
+          ]
+        },
+        {
+          "id": "sftp-snap.list-snapshots",
+          "titleKey": "operations.listSnapshots.title",
+          "icon": "History",
+          "scope": "server",
+          "risk": "read",
+          "permission": "use",
+          "inputs": [
+            {
+              "key": "job",
+              "type": "string",
+              "labelKey": "operations.listSnapshots.job"
+            },
+            {
+              "key": "target",
+              "type": "string",
+              "labelKey": "operations.listSnapshots.target"
+            }
+          ]
+        },
+        {
+          "id": "sftp-snap.restore",
+          "titleKey": "operations.restore.title",
+          "icon": "ArchiveRestore",
+          "scope": "server",
+          "risk": "change",
+          "permission": "use",
+          "dryRun": "describe",
+          "timeoutMs": 3600000,
+          "inputs": [
+            {
+              "key": "target",
+              "type": "string",
+              "labelKey": "operations.restore.target",
+              "required": true
+            },
+            {
+              "key": "snapshot",
+              "type": "string",
+              "labelKey": "operations.restore.snapshot",
+              "required": true
+            },
+            {
+              "key": "host",
+              "type": "number",
+              "labelKey": "operations.restore.host",
+              "required": true
+            },
+            {
+              "key": "targetDir",
+              "type": "string",
+              "labelKey": "operations.restore.targetDir",
+              "required": true
+            },
+            {
+              "key": "include",
+              "type": "string",
+              "labelKey": "operations.restore.include"
+            },
+            {
+              "key": "overwrite",
+              "type": "select",
+              "labelKey": "operations.restore.overwrite",
+              "default": "if-changed",
+              "options": [
+                {
+                  "value": "always",
+                  "labelKey": "overwrite.always"
+                },
+                {
+                  "value": "if-changed",
+                  "labelKey": "overwrite.ifChanged"
+                },
+                {
+                  "value": "if-newer",
+                  "labelKey": "overwrite.ifNewer"
+                },
+                {
+                  "value": "never",
+                  "labelKey": "overwrite.never"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "locales": "locales",
+  "platforms": ["linux", "win32", "darwin"]
+}

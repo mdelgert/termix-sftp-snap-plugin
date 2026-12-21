@@ -1,0 +1,68 @@
+{
+  "name": "termix-plugin-sftp-snap",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SFTP Snap: native restic backups to an SFTP target, driven from a simple Termix UI.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mdelgert/termix-sftp-snap-plugin.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "termix-plugin build",
+    "test": "termix-plugin test",
+    "typecheck": "tsc -p .",
+    "validate": "termix-plugin validate",
+    "migrations": "termix-plugin migrations",
+    "pack": "termix-plugin pack",
+    "sign": "termix-plugin sign",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky || true"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.2.0",
+    "@termix-ssh/plugin-sdk": "^2.13.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.4",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "better-sqlite3": "^13.2.0",
+    "husky": "^9.1.7",
+    "i18next": "^26.7.2",
+    "jsdom": "^31.1.0",
+    "lint-staged": "^17.7.0",
+    "lucide-react": "^1.89.0",
+    "prettier": "3.10.3",
+    "react-i18next": "^17.1.13",
+    "semver": "^7.8.6",
+    "sonner": "^2.0.8",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "@termix-ssh/plugin-sdk": "^2.0.0",
+    "drizzle-orm": "^0.45.2",
+    "express": "^5.2.1",
+    "react": "^19.2.8"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css,md}": [
+      "prettier --write"
+    ]
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "overrides": {
+    "glob@12": "^14.0.4",
+    "minimatch@10": "^11.0.5"
+  }
+}

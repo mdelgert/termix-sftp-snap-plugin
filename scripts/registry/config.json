@@ -1,0 +1,7 @@
+{
+  "registry": "mdelgert-sftp-snap",
+  "name": "SFTP Snap Custom Registry",
+  "repository": "mdelgert/termix-sftp-snap-plugin",
+  "publicKey": "/p3My83XAUyOY825fIkfOqmsk/N8VxlTq6cmaiRDO0Q=",
+  "keyId": "c1e5d2a1e1c050b8"
+}

@@ -1,0 +1,199 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Termix-SSH/Termix/main/scripts/authz/authz.schema.json",
+  "seed": [
+    {
+      "as": "owner",
+      "method": "POST",
+      "path": "/plugin-api/sftp-snap/targets",
+      "body": {
+        "name": "authz-own-target",
+        "auth": "source-default",
+        "user": "backup",
+        "host": "backup.invalid",
+        "port": 22,
+        "path": "/srv/restic",
+        "password": "authz-own-password"
+      },
+      "capture": { "sftp-snap.target": "target.id" }
+    },
+    {
+      "as": "owner",
+      "method": "POST",
+      "path": "/plugin-api/sftp-snap/jobs",
+      "body": {
+        "name": "authz-own-job",
+        "targetId": "{{sftp-snap.target}}",
+        "sourceHostId": "{{host}}",
+        "paths": "/etc",
+        "preset": "none"
+      },
+      "capture": { "sftp-snap.job": "job.id" }
+    }
+  ],
+  "routes": {
+    "GET /plugin-api/sftp-snap/targets": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "filtered": true
+    },
+    "POST /plugin-api/sftp-snap/targets": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "body": {
+        "name": "authz-new-target",
+        "auth": "source-default",
+        "user": "backup",
+        "host": "backup.invalid",
+        "port": 22,
+        "path": "/srv/restic",
+        "password": "authz-new-password"
+      },
+      "note": "Creates a target owned by the caller; nothing of the owner's is touched."
+    },
+    "PUT /plugin-api/sftp-snap/targets/:id": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "body": {
+        "name": "authz-renamed",
+        "auth": "source-default",
+        "user": "backup",
+        "host": "backup.invalid",
+        "port": 22,
+        "path": "/srv/restic"
+      }
+    },
+    "DELETE /plugin-api/sftp-snap/targets/:id": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "destructive": true
+    },
+    "POST /plugin-api/sftp-snap/targets/:id/test": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "body": { "hostId": "{{host}}" },
+      "allowed": "any",
+      "note": "Runs restic on the host; the test host has no restic or target, so allowed callers get 502."
+    },
+    "POST /plugin-api/sftp-snap/targets/:id/init": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "body": { "hostId": "{{host}}" },
+      "destructive": true
+    },
+    "GET /plugin-api/sftp-snap/targets/:id/snapshots": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "query": { "hostId": "{{host}}" },
+      "allowed": "any",
+      "note": "Runs restic on the host; allowed callers get 502 on the test host."
+    },
+    "GET /plugin-api/sftp-snap/targets/:id/ls": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "query": { "hostId": "{{host}}", "snapshot": "aaaaaaaa", "dir": "/" },
+      "allowed": "any",
+      "note": "Runs restic on the host; allowed callers get 502 on the test host."
+    },
+    "POST /plugin-api/sftp-snap/targets/:id/restore": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.target", "fixture": "sftp-snap.target" },
+      "params": { "id": "sftp-snap.target" },
+      "body": {
+        "snapshotId": "aaaaaaaa",
+        "hostId": "{{host}}",
+        "targetDir": "/tmp/authz-restore"
+      },
+      "destructive": true
+    },
+    "GET /plugin-api/sftp-snap/hosts/:hostId/restic": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "host", "min": "connect" },
+      "allowed": "any",
+      "note": "Runs the fixed command `restic version` on the host as the caller."
+    },
+    "GET /plugin-api/sftp-snap/jobs": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "filtered": true
+    },
+    "POST /plugin-api/sftp-snap/jobs": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": {
+        "kind": "sftp-snap.target",
+        "fixture": "sftp-snap.target",
+        "key": "targetId"
+      },
+      "body": {
+        "name": "authz-new-job",
+        "targetId": "{{sftp-snap.target}}",
+        "sourceHostId": "{{host}}",
+        "paths": "/etc",
+        "preset": "none"
+      },
+      "refuse400": "Only the owner's target is named; others get 404."
+    },
+    "PUT /plugin-api/sftp-snap/jobs/:id": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.job", "fixture": "sftp-snap.job" },
+      "params": { "id": "sftp-snap.job" },
+      "body": {
+        "name": "authz-renamed-job",
+        "targetId": "{{sftp-snap.target}}",
+        "sourceHostId": "{{host}}",
+        "paths": "/etc",
+        "preset": "none"
+      }
+    },
+    "DELETE /plugin-api/sftp-snap/jobs/:id": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.job", "fixture": "sftp-snap.job" },
+      "params": { "id": "sftp-snap.job" },
+      "destructive": true
+    },
+    "POST /plugin-api/sftp-snap/jobs/:id/run": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.job", "fixture": "sftp-snap.job" },
+      "params": { "id": "sftp-snap.job" },
+      "destructive": true
+    },
+    "GET /plugin-api/sftp-snap/runs": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "filtered": true
+    },
+    "GET /plugin-api/sftp-snap/runs/:id": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.run" },
+      "params": { "id": "=00000000-0000-0000-0000-000000000000" },
+      "allowed": "any",
+      "note": "No run exists without restic on the test host; every caller gets 404 for this id."
+    },
+    "POST /plugin-api/sftp-snap/runs/:id/cancel": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.run" },
+      "params": { "id": "=00000000-0000-0000-0000-000000000000" },
+      "allowed": "any",
+      "note": "No run exists without restic on the test host; every caller gets 404 for this id."
+    }
+  }
+}

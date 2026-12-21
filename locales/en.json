@@ -1,0 +1,230 @@
+{
+  "plugin": {
+    "name": "SFTP Snap",
+    "description": "Native restic backups from your hosts to an SFTP target: test, init, back up on a schedule, browse snapshots and restore, with restic's real errors shown."
+  },
+  "tab": {
+    "title": "SFTP Snap"
+  },
+  "permissions": {
+    "use": {
+      "title": "Use SFTP Snap",
+      "description": "Set up SFTP targets and backup jobs, run restic backups, browse snapshots and restore."
+    }
+  },
+  "views": {
+    "targets": "Targets",
+    "jobs": "Jobs",
+    "snapshots": "Snapshots",
+    "runs": "Runs"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "refresh": "Refresh",
+    "loading": "Loading",
+    "working": "Working…",
+    "none": "None",
+    "pickHost": "Pick a host"
+  },
+  "errors": {
+    "exitCode": "restic exit code: {{code}}",
+    "none": "none (stopped or timed out)",
+    "stderr": "restic stderr",
+    "command": "Command"
+  },
+  "targets": {
+    "intro": "An SFTP target is one restic repository on an SFTP server (sftp:user@host:/path).",
+    "add": "Add target",
+    "empty": "No SFTP targets yet",
+    "emptyHint": "Add the SFTP server and path where restic should keep backups.",
+    "name": "Name",
+    "auth": "How restic logs in to the target",
+    "authKey": "Paste a private key",
+    "authTermixHost": "Use a saved Termix host's key",
+    "authSourceDefault": "The source host's own ssh setup",
+    "authHint": {
+      "key": "The key is stored encrypted in Termix and written to a private temporary file on the source host only while restic runs.",
+      "termix-host": "Address, port, user and key come from a saved Termix host. Its key must have no passphrase.",
+      "source-default": "restic runs plain ssh on the source host: its ~/.ssh/config, keys and agent decide."
+    },
+    "authShort": {
+      "key": "key",
+      "termix-host": "termix host",
+      "source-default": "source ssh"
+    },
+    "termixHost": "Termix host to use as the target",
+    "termixHostHint": "The SFTP server, as saved in Termix.",
+    "user": "SSH user",
+    "userOverride": "SSH user (blank: the Termix host's)",
+    "host": "Host (name, IPv4 or IPv6)",
+    "port": "Port",
+    "path": "Repository path",
+    "pathHint": "Absolute (/srv/restic) or relative to the user's home (restic).",
+    "repoUrl": "Repository",
+    "password": "Repository password",
+    "passwordHint": "restic's encryption password. Lose it and the backups can't be read.",
+    "keepStored": "Leave blank to keep the stored one",
+    "privateKey": "SSH private key",
+    "privateKeyHint": "OpenSSH or PEM private key without a passphrase.",
+    "runnerHost": "Run restic from",
+    "runnerHostHint": "Termix host that runs Test connection, Init repo and snapshot browsing. Needs restic installed.",
+    "acceptNew": "Trust the target's key on first connect",
+    "acceptNewHint": "ssh StrictHostKeyChecking=accept-new, with SFTP Snap's own known_hosts file. Off: the key must already be known.",
+    "test": "Test connection",
+    "init": "Init repo",
+    "testOk": "restic opened the repository",
+    "initOk": "Repository created",
+    "resticVersion": "restic",
+    "repositoryId": "Repository id",
+    "output": "Output",
+    "noPassword": "no password"
+  },
+  "jobs": {
+    "intro": "A job backs up paths on a source host to a target, by hand or on a schedule.",
+    "add": "Add job",
+    "empty": "No backup jobs yet",
+    "needTarget": "Add a target first",
+    "emptyHint": "A job names the host and paths to back up, when, and how long to keep snapshots.",
+    "name": "Name",
+    "target": "Target",
+    "sourceHost": "Source host",
+    "sourceHostHint": "restic runs here, reads these paths and sends them straight to the SFTP target.",
+    "checkRestic": "Check restic on this host",
+    "resticFound": "restic {{version}} found",
+    "resticMissing": "restic is not installed on the source host",
+    "paths": "Paths to back up",
+    "pathsHint": "One absolute path per line.",
+    "excludes": "Exclude patterns",
+    "excludesHint": "One restic --exclude pattern per line (optional).",
+    "schedule": "Schedule",
+    "preset": {
+      "none": "Only when I press Run backup now",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "custom": "Custom cron"
+    },
+    "time": "Time (24h)",
+    "weekday": "Day",
+    "weekdays": {
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday"
+    },
+    "cron": "Cron",
+    "cronHint": "minute hour day month weekday, like 30 1 * * 1-5",
+    "timezone": "Time zone",
+    "retention": "Retention (restic forget)",
+    "keepLast": "Keep last",
+    "keepDaily": "Keep daily",
+    "keepWeekly": "Keep weekly",
+    "keepMonthly": "Keep monthly",
+    "prune": "Prune after forget",
+    "pruneHint": "restic forget --prune frees the space of forgotten snapshots. 0 everywhere: keep everything.",
+    "autoInit": "Create the repository on first backup",
+    "autoInitHint": "Runs restic init when the target has no repository yet.",
+    "useSudo": "Run restic with sudo",
+    "useSudoHint": "sudo -n restic, for paths your login can't read. Needs passwordless sudo.",
+    "enabled": "Enabled",
+    "enabledHint": "Off: the schedule is paused. Run backup now still works.",
+    "runNow": "Run backup now",
+    "next": "next {{time}}",
+    "manualOnly": "manual",
+    "never": "never run"
+  },
+  "snapshots": {
+    "needTarget": "Add a target first",
+    "target": "Target",
+    "runFrom": "Run restic from",
+    "runFromHint": "Any host with restic that can reach the target.",
+    "job": "Job",
+    "allJobs": "All snapshots",
+    "load": "List snapshots",
+    "none": "No snapshots yet",
+    "id": "ID",
+    "time": "Time",
+    "host": "Host",
+    "paths": "Paths",
+    "tags": "Tags",
+    "back": "Snapshots",
+    "loadingFolder": "Listing folder",
+    "truncated": "This folder has more entries than SFTP Snap lists (5000); only the first ones are shown.",
+    "name": "Name",
+    "size": "Size",
+    "modified": "Modified",
+    "select": "Select {{name}}",
+    "emptyFolder": "This folder is empty",
+    "restoreAll": "Restore the whole snapshot",
+    "restoreSelected_one": "Restore {{count}} selected path",
+    "restoreSelected_other": "Restore {{count}} selected paths",
+    "restoreHost": "Restore to host",
+    "targetDir": "Into folder",
+    "targetDirHint": "restic restore --target. Paths keep their full path under this folder.",
+    "overwrite": "Existing files",
+    "overwriteHint": "restic --overwrite (restic 0.17+; older restic always overwrites).",
+    "sudoHint": "sudo -n restic, to write files your login can't.",
+    "restore": "Restore"
+  },
+  "overwrite": {
+    "always": "Always overwrite",
+    "ifChanged": "Overwrite if changed",
+    "ifNewer": "Overwrite if the backup is newer",
+    "never": "Never overwrite"
+  },
+  "runs": {
+    "empty": "No runs yet",
+    "back": "Runs",
+    "cancel": "Stop",
+    "kind": "Kind",
+    "kinds": {
+      "backup": "Backup",
+      "restore": "Restore"
+    },
+    "triggers": {
+      "manual": "by hand",
+      "schedule": "scheduled",
+      "operation": "from an operation"
+    },
+    "status": "Status",
+    "started": "Started",
+    "finished": "Finished",
+    "exitCode": "restic exit code",
+    "forgetExitCode": "restic forget exit code",
+    "snapshot": "Snapshot",
+    "summary": "Summary",
+    "summaryText": "{{files}} files, {{changed}} new or changed, {{added}} added, {{seconds}} s",
+    "command": "Command",
+    "stdout": "Output",
+    "noOutput": "No output yet"
+  },
+  "operations": {
+    "listJobs": {
+      "title": "List SFTP Snap jobs"
+    },
+    "runBackup": {
+      "title": "Run SFTP Snap backup",
+      "job": "Job name or id",
+      "wait": "Wait for the backup to finish"
+    },
+    "listSnapshots": {
+      "title": "List SFTP Snap snapshots",
+      "job": "Job name or id",
+      "target": "Target name or id (when no job)"
+    },
+    "restore": {
+      "title": "Restore an SFTP Snap snapshot",
+      "target": "Target name or id",
+      "snapshot": "Snapshot id",
+      "host": "Host id to restore to",
+      "targetDir": "Into folder",
+      "include": "Only these paths (one per line, optional)",
+      "overwrite": "Existing files"
+    }
+  }
+}
