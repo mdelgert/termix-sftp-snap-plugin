@@ -1,7 +1,7 @@
 {
   "id": "sftp-snap",
   "name": "SFTP Snap",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native restic backups from your hosts to an SFTP target: test, init, back up on a schedule, browse snapshots and restore, with restic's real errors shown.",
   "author": {
     "name": "Matthew Elgert"
@@ -13,7 +13,7 @@
   "icon": "HardDriveUpload",
   "features": [
     "SFTP only: restic's native sftp: backend, custom ports and IPv6 included",
-    "Log in to the target with a pasted key, a saved Termix host's key, or the source host's own ssh setup",
+    "Log in to the target with a pasted key or the source host's own ssh setup; pick the target from your saved Termix hosts",
     "Repository password and keys kept in Termix's encrypted secrets, never on a command line",
     "Test connection (restic cat config) and Init repo (restic init) buttons",
     "Backup jobs with paths, excludes, daily/weekly/custom cron schedules and keep-last/daily/weekly/monthly retention",
@@ -46,7 +46,7 @@
       },
       {
         "id": "poll",
-        "every": 15000
+        "every": 20000
       }
     ],
     "events": []

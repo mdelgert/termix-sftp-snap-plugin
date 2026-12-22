@@ -71,6 +71,7 @@ export function HostSelect({
   hint,
   error,
   allowEmpty,
+  onHost,
 }: {
   label: string;
   value: string;
@@ -78,9 +79,27 @@ export function HostSelect({
   hint?: string;
   error?: string;
   allowEmpty?: boolean;
+  /** Called with the picked host's address and login, for filling fields. */
+  onHost?: (
+    host: { ip: string; port: number; username: string } | null,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const { hosts } = useHosts();
+  const pick = (next: string) => {
+    onChange(next);
+    if (!onHost) return;
+    const host = hosts.find((h) => String(h.id) === next);
+    onHost(
+      host
+        ? {
+            ip: String(host.ip ?? ""),
+            port: Number(host.port) || 22,
+            username: String(host.username ?? ""),
+          }
+        : null,
+    );
+  };
   const options = [
     ...(allowEmpty ? [{ value: "", label: t("common.none") }] : []),
     ...hosts.map((h) => ({
@@ -92,7 +111,7 @@ export function HostSelect({
     <SelectField
       label={label}
       value={value}
-      onChange={onChange}
+      onChange={pick}
       options={options}
       hint={hint}
       error={error}
@@ -109,6 +128,17 @@ export function formatBytes(bytes: number): string {
     Math.floor(Math.log(bytes) / Math.log(1024)),
   );
   return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+/** 75 -> "1m 15s", 3700 -> "1h 1m". */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s}s`;
+  return `${s}s`;
 }
 
 export function formatTime(iso: string | null | undefined): string {

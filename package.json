@@ -1,7 +1,7 @@
 {
   "name": "termix-plugin-sftp-snap",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "SFTP Snap: native restic backups to an SFTP target, driven from a simple Termix UI.",
   "license": "Apache-2.0",
   "repository": {

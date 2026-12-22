@@ -40,6 +40,12 @@ export interface RepoAccess {
   privateKey: string | null;
   acceptNewHostKey: boolean;
   useSudo: boolean;
+  /**
+   * restic runs on the host the repository lives on and opens it as a local
+   * path (endpoint.path), with no SFTP and no key. Used for a target linked
+   * to a saved Termix host.
+   */
+  local?: boolean;
 }
 
 export interface Script {
@@ -90,12 +96,18 @@ function writeSecrets(access: RepoAccess, dirVar: string): string[] {
  * expression of the folder holding pw and key.
  */
 function resticFunction(access: RepoAccess, dir: string): string[] {
+  const sudo = access.useSudo ? "sudo -n " : "";
+  if (access.local) {
+    return [
+      `REPO=${q(access.repoUrl)}`,
+      `R() { ${sudo}restic -r "$REPO" --password-file "${dir}/pw" "$@"; }`,
+    ];
+  }
   const sftp = buildSftpCommand(access.endpoint, {
     identityFile: access.privateKey ? `${dir}/key` : null,
     knownHostsFile: "$SNAP/known_hosts",
     acceptNewHostKey: access.acceptNewHostKey,
   });
-  const sudo = access.useSudo ? "sudo -n " : "";
   return [
     `REPO=${q(access.repoUrl)}`,
     `SSHCMD="${sftp}"`,
@@ -104,6 +116,17 @@ function resticFunction(access: RepoAccess, dir: string): string[] {
 }
 
 function displayCommand(access: RepoAccess, args: string[]): string {
+  const extra = (a: string) => (/^[A-Za-z0-9_./:=@,+-]+$/.test(a) ? a : q(a));
+  if (access.local) {
+    return [
+      access.useSudo ? "sudo -n restic" : "restic",
+      "-r",
+      q(access.repoUrl),
+      "--password-file",
+      "<password-file>",
+      ...args.map(extra),
+    ].join(" ");
+  }
   const sftp = buildSftpCommand(access.endpoint, {
     identityFile: access.privateKey ? "<key-file>" : null,
     knownHostsFile: "~/.cache/sftp-snap/known_hosts",
@@ -117,7 +140,7 @@ function displayCommand(access: RepoAccess, args: string[]): string {
     "<password-file>",
     "-o",
     q(`sftp.command=${sftp}`),
-    ...args.map((a) => (/^[A-Za-z0-9_./:=@,+-]+$/.test(a) ? a : q(a))),
+    ...args.map(extra),
   ].join(" ");
 }
 
@@ -361,6 +384,8 @@ export function pollScript(runId: string): string {
       `echo '${SECTION}forget'; tail -c 16384 "$D/forget.out" 2>/dev/null; echo`,
       `echo '${SECTION}init'; tail -c 4096 "$D/init.out" 2>/dev/null; echo`,
       `echo '${SECTION}end'`,
+      // A finished run's folder goes in the same session: no second login.
+      'if [ -f "$D/done" ]; then rm -rf "$D"; fi',
     ].join("\n") + "\n"
   );
 }

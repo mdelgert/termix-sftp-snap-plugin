@@ -40,7 +40,6 @@ export interface TargetInput {
   path: string;
   auth: TargetAuth;
   termixHostId: number | null;
-  runnerHostId: number | null;
   acceptNewHostKey: boolean;
   /** Empty means "keep the stored one". */
   password: string;
@@ -48,7 +47,7 @@ export interface TargetInput {
   privateKey: string;
 }
 
-const AUTHS: TargetAuth[] = ["key", "termix-host", "source-default"];
+const AUTHS: TargetAuth[] = ["key", "source-default"];
 
 export function checkTarget(
   body: Record<string, unknown>,
@@ -68,7 +67,6 @@ export function checkTarget(
     path: text(body.path),
     auth: auth ?? "key",
     termixHostId: hostId(body.termixHostId),
-    runnerHostId: hostId(body.runnerHostId),
     acceptNewHostKey: body.acceptNewHostKey !== false,
     password: text(body.password),
     privateKey: text(body.privateKey),
@@ -78,9 +76,6 @@ export function checkTarget(
   if (value.name.length > 80) errors.name = "Keep the name under 80 characters";
   if (!auth) errors.auth = "Pick how restic logs in to the target";
   Object.assign(errors, validateEndpoint(value));
-  if (value.auth === "termix-host" && !value.termixHostId) {
-    errors.termixHostId = "Pick the Termix host to use";
-  }
   if (value.auth === "key") {
     if (!value.privateKey && !existing.hasKey) {
       errors.privateKey = "Paste the private key restic logs in with";
@@ -242,10 +237,47 @@ export function checkRestore(
   }
   if (!value.hostId) errors.hostId = "Pick the host to restore to";
   if (!value.targetDir.startsWith("/")) {
-    errors.targetDir = "Use an absolute folder, like /tmp/restore";
+    errors.targetDir = `Use an absolute folder, like ${DEFAULT_RESTORE_DIR}`;
   }
   if (/[\0\r\n]/.test(value.targetDir)) errors.targetDir = "No line breaks";
   return Object.keys(errors).length
     ? { ok: false, errors }
     : { ok: true, value };
+}
+
+/**
+ * Where a restore goes unless the user picks another folder. Not /tmp: on
+ * Arch and many other systems /tmp is a small tmpfs, and a restore that fills
+ * it fails with "disk quota exceeded" for every remaining file.
+ */
+export const DEFAULT_RESTORE_DIR = "/var/tmp/sftp-snap-restore";
+
+/** The folder for "restore in place": every file back at its original path. */
+export const IN_PLACE_RESTORE_DIR = "/";
+
+/** A warning to show next to the restore folder, or null. */
+export function restoreDirWarning(dir: string): string | null {
+  const folder = dir.trim();
+  if (folder === "/tmp" || folder.startsWith("/tmp/")) {
+    return '/tmp is often a small in-memory tmpfs, so a big restore can fail with "disk quota exceeded". Use a folder on disk, like /var/tmp/sftp-snap-restore or your home folder.';
+  }
+  if (folder === IN_PLACE_RESTORE_DIR) {
+    return 'Restoring to / puts every file back at its original path and replaces what is there (per the overwrite mode). System folders usually need "Run restic with sudo".';
+  }
+  return null;
+}
+
+/**
+ * A target as stored by any version. 0.1.0 rows can have runnerHostId (now
+ * gone) and auth "termix-host" (could never work: Termix redacts host keys
+ * from plugins without credentials:read). Those become "source-default",
+ * keeping termixHostId as the host the repository lives on.
+ */
+export function normalizeTarget<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, "runnerHostId"> & { auth: TargetAuth; termixHostId: number | null } {
+  const { runnerHostId: _runner, ...rest } = row;
+  const auth: TargetAuth = row.auth === "key" ? "key" : "source-default";
+  const termixHostId = hostId(row.termixHostId);
+  return { ...rest, auth, termixHostId };
 }

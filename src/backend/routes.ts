@@ -18,6 +18,7 @@ import {
   passwordKey,
   privateKeyKey,
 } from "./engine.js";
+import type { Poller } from "./poller.js";
 import type { Store } from "./store.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -85,6 +86,7 @@ export function registerRoutes(
   ctx: PluginContext,
   store: Store,
   engine: Engine,
+  poller: Poller,
 ): void {
   router.use(ctx.rbac.require("use") as never);
 
@@ -121,9 +123,27 @@ export function registerRoutes(
     return hostId;
   }
 
-  /** The host a target's own commands run on: the request's, else the target's. */
-  function runnerHost(target: Target, value: unknown): number | null {
-    return intParam(value) ?? target.runnerHostId;
+  /**
+   * The host a target's own commands run on: the one the request names, else
+   * the source host of the job it names, else the target's Termix host or a
+   * job's source host (Engine.defaultHost).
+   */
+  async function runnerHost(
+    target: Target,
+    from: { hostId?: unknown; jobId?: unknown },
+    level: "connect" | "edit",
+  ): Promise<number> {
+    const explicit = intParam(from.hostId);
+    if (explicit) return requireHost(explicit, level);
+    const jobId = typeof from.jobId === "string" ? from.jobId : "";
+    if (jobId) {
+      const job = await ownJob(jobId);
+      if (job.targetId !== target.id) {
+        throw new SnapError("That job uses another target", 400, "invalid");
+      }
+      return requireHost(job.sourceHostId, level);
+    }
+    return requireHost(await engine.defaultHost(target), level);
   }
 
   /**
@@ -151,16 +171,16 @@ export function registerRoutes(
     existing: Target | null,
   ) {
     const body = { ...(req.body ?? {}) } as Record<string, unknown>;
-    if (body.auth === "termix-host") {
-      const id = intParam(body.termixHostId);
-      if (id) {
-        await requireHost(id, "connect");
-        const host = await ctx.hosts.get(id);
-        if (host) {
-          body.host = host.ip;
+    const linked = intParam(body.termixHostId);
+    if (linked) {
+      // Blank address fields come from the saved Termix host.
+      await requireHost(linked, "connect");
+      const host = await ctx.hosts.get(linked);
+      if (host) {
+        if (!String(body.host ?? "").trim()) body.host = host.ip;
+        if (body.port === undefined || body.port === "" || body.port === null)
           body.port = host.port;
-          if (!String(body.user ?? "").trim()) body.user = host.username;
-        }
+        if (!String(body.user ?? "").trim()) body.user = host.username;
       }
     }
     const view = existing ? await targetView(ctx, existing) : null;
@@ -177,7 +197,6 @@ export function registerRoutes(
       return;
     }
     const input = checked.value;
-    if (input.runnerHostId) await requireHost(input.runnerHostId, "connect");
     const now = new Date().toISOString();
     const target: Target = {
       id: existing?.id ?? newId(),
@@ -188,8 +207,7 @@ export function registerRoutes(
       port: input.port,
       path: input.path,
       auth: input.auth,
-      termixHostId: input.auth === "termix-host" ? input.termixHostId : null,
-      runnerHostId: input.runnerHostId,
+      termixHostId: input.termixHostId,
       acceptNewHostKey: input.acceptNewHostKey,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -225,9 +243,8 @@ export function registerRoutes(
    *               host: { type: string }
    *               port: { type: integer }
    *               path: { type: string }
-   *               auth: { type: string, enum: [key, termix-host, source-default] }
-   *               termixHostId: { type: integer }
-   *               runnerHostId: { type: integer }
+   *               auth: { type: string, enum: [key, source-default] }
+   *               termixHostId: { type: integer, description: The saved Termix host the repository is on (optional) }
    *               acceptNewHostKey: { type: boolean }
    *               password: { type: string }
    *               privateKey: { type: string }
@@ -305,7 +322,7 @@ export function registerRoutes(
    *     requestBody:
    *       content:
    *         application/json:
-   *           schema: { type: object, properties: { hostId: { type: integer } } }
+   *           schema: { type: object, properties: { hostId: { type: integer }, jobId: { type: string } } }
    *     responses:
    *       200: { description: The repository opened }
    *       502: { description: restic failed; body has exit code and stderr }
@@ -314,10 +331,7 @@ export function registerRoutes(
     "/targets/:id/test",
     wrap(ctx, async (req, res) => {
       const target = await ownTarget(String(req.params.id));
-      const hostId = await requireHost(
-        runnerHost(target, req.body?.hostId),
-        "connect",
-      );
+      const hostId = await runnerHost(target, req.body ?? {}, "connect");
       res.json(await engine.testConnection(target, hostId));
     }),
   );
@@ -333,7 +347,7 @@ export function registerRoutes(
    *     requestBody:
    *       content:
    *         application/json:
-   *           schema: { type: object, properties: { hostId: { type: integer } } }
+   *           schema: { type: object, properties: { hostId: { type: integer }, jobId: { type: string } } }
    *     responses:
    *       200: { description: Created }
    *       502: { description: restic failed; body has exit code and stderr }
@@ -342,10 +356,7 @@ export function registerRoutes(
     "/targets/:id/init",
     wrap(ctx, async (req, res) => {
       const target = await ownTarget(String(req.params.id));
-      const hostId = await requireHost(
-        runnerHost(target, req.body?.hostId),
-        "edit",
-      );
+      const hostId = await runnerHost(target, req.body ?? {}, "edit");
       res.json(await engine.init(target, hostId));
     }),
   );
@@ -368,12 +379,8 @@ export function registerRoutes(
     "/targets/:id/snapshots",
     wrap(ctx, async (req, res) => {
       const target = await ownTarget(String(req.params.id));
-      const hostId = await requireHost(
-        runnerHost(target, req.query.hostId),
-        "connect",
-      );
+      const hostId = await runnerHost(target, req.query, "connect");
       const jobId = typeof req.query.jobId === "string" ? req.query.jobId : "";
-      if (jobId) await ownJob(jobId);
       res.json(
         await engine.snapshots(
           target,
@@ -395,6 +402,7 @@ export function registerRoutes(
    *       - { in: query, name: snapshot, required: true, schema: { type: string } }
    *       - { in: query, name: dir, schema: { type: string } }
    *       - { in: query, name: hostId, schema: { type: integer } }
+   *       - { in: query, name: jobId, schema: { type: string }, description: Run restic on this job's source host }
    *     responses:
    *       200: { description: The folder's entries }
    *       502: { description: restic failed; body has exit code and stderr }
@@ -403,10 +411,7 @@ export function registerRoutes(
     "/targets/:id/ls",
     wrap(ctx, async (req, res) => {
       const target = await ownTarget(String(req.params.id));
-      const hostId = await requireHost(
-        runnerHost(target, req.query.hostId),
-        "connect",
-      );
+      const hostId = await runnerHost(target, req.query, "connect");
       const snapshot = String(req.query.snapshot ?? "");
       if (!/^[0-9a-f]{8,64}$|^latest$/.test(snapshot)) {
         throw new SnapError("Pick a snapshot", 400, "invalid");
@@ -672,7 +677,7 @@ export function registerRoutes(
    * @openapi
    * /plugin-api/sftp-snap/runs/{id}:
    *   get:
-   *     summary: One run, its output read from the host first while it runs
+   *     summary: One run as last recorded (never opens SSH; the background poller updates it every 20 s)
    *     tags: [SFTP Snap]
    *     parameters:
    *       - { in: path, name: id, required: true, schema: { type: string } }
@@ -686,9 +691,32 @@ export function registerRoutes(
       const run = await store.run(String(req.params.id));
       if (!run || run.ownerId !== actor(ctx))
         throw new SnapError("Run not found", 404, "not_found");
-      res.json({
-        run: run.status === "running" ? await engine.poll(run) : run,
-      });
+      // Straight from the store: the UI polls this, so it must never open
+      // an SSH session (the background poller reads the host).
+      res.json({ run });
+    }),
+  );
+
+  /**
+   * @openapi
+   * /plugin-api/sftp-snap/runs/{id}/refresh:
+   *   post:
+   *     summary: Read a running run on its host now, at most once per 15 s per run and never alongside another read of the same host
+   *     tags: [SFTP Snap]
+   *     parameters:
+   *       - { in: path, name: id, required: true, schema: { type: string } }
+   *     responses:
+   *       200: { description: "The run, with polled: true, or polled: false with reason (cooldown, in_flight, finished) and retryAfterMs" }
+   *       404: { description: Not found }
+   */
+  router.post(
+    "/runs/:id/refresh",
+    wrap(ctx, async (req, res) => {
+      const run = await store.run(String(req.params.id));
+      if (!run || run.ownerId !== actor(ctx))
+        throw new SnapError("Run not found", 404, "not_found");
+      await requireHost(run.hostId, "connect");
+      res.json(await poller.pollRun(run));
     }),
   );
 

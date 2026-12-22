@@ -45,9 +45,15 @@ facing changes are in `CHANGELOG.md`; manifest, package.json and the newest CHAN
 - `restic ls` is never recursive: one folder per call, `head -n 5001` on the host, and `parseLs` keeps only
   direct children whatever restic printed.
 - Backups and restores run detached on the host (`setsid`/`nohup`) in `~/.cache/sftp-snap/runs/<runId>`;
-  the 15 s `poll` schedule (and `GET /runs/:id`) reads `done`, `rc.main`, `rc.forget`, `out`, `err`, then the
-  folder is removed. The 30 s `schedule` job starts due cron jobs via `ctx.asUser(owner)` (needs
-  `users:impersonate`). `keepAwake` keeps the process up while jobs are scheduled or runs are running.
+  only `poller.ts` opens SSH to read them (20 s `poll` schedule, plus `POST /runs/:id/refresh`), one session
+  per run, never two to one host at once, at most every 15 s per run. The poll script removes a finished
+  run's folder in the same session. `GET /runs[/:id]` and operations read the store only: never add host
+  polling to a route (ufw `limit 22/tcp` locks Termix out).
+- Where restic runs: a backup on the job's source host over SFTP; a target's own commands on
+  `target.termixHostId` (repository opened as a local path, `RepoAccess.local`) or a job's source host
+  (`Engine.defaultHost`). There is no "run restic from" field and no saved-host-key login: `ctx.ssh.resolveHost`
+  redacts `key`/`password` without `credentials:read`. 0.1.0 rows are read through `normalizeTarget`.
+- The 30 s `schedule` job starts due cron jobs via `ctx.asUser(owner)` (needs `users:impersonate`). `keepAwake` keeps the process up while jobs are scheduled or runs are running.
 - Tests run the real scripts in a local `sh` against a fake `restic` (`tests/fixtures/fake-host.ts`), so
   route → engine → script → restic is exercised end to end.
 - Custom registry: `.github/workflows/release.yml` keeps the shared `release` job and adds `update-registry`

@@ -5,6 +5,7 @@
  */
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import type { Job, Run, Target } from "../shared/types.js";
+import { normalizeTarget } from "../shared/validate.js";
 
 export const MAX_RUNS = 200;
 
@@ -35,7 +36,10 @@ export class Store {
   }
 
   async targets(ownerId?: string): Promise<Target[]> {
-    const all = await this.read<Target>("targets");
+    // Rows from 0.1.0 are read in the current shape (see normalizeTarget).
+    const all = (await this.read<Record<string, unknown>>("targets")).map(
+      (row) => normalizeTarget(row) as unknown as Target,
+    );
     return ownerId ? all.filter((t) => t.ownerId === ownerId) : all;
   }
 

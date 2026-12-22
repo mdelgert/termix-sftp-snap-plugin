@@ -56,8 +56,8 @@ case "$cmd" in
   snapshots) cat "$S/snapshots.json" 2>/dev/null || echo "[]" ;;
   ls) cat "$S/ls.jsonl" ;;
   backup)
+    echo '{"message_type":"status","seconds_elapsed":4,"seconds_remaining":4,"percent_done":0.5,"total_files":3,"files_done":1,"total_bytes":4096,"bytes_done":2048,"current_files":["/etc/hosts"]}'
     [ -f "$S/backup_sleep" ] && sleep "$(cat "$S/backup_sleep")"
-    echo '{"message_type":"status","percent_done":0.5,"total_files":3}'
     echo '{"message_type":"summary","files_new":2,"files_changed":1,"files_unmodified":0,"data_added":2048,"total_files_processed":3,"total_bytes_processed":4096,"total_duration":1.5,"snapshot_id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}' ;;
   forget) echo "Applying Policy: keep 7 latest snapshots"; echo "keep 1 snapshots" ;;
   restore) echo "restoring snapshot $1 to $3"; echo "Summary: Restored 3 files" ;;

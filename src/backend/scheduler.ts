@@ -1,8 +1,9 @@
 /**
  * Scheduling lives in the plugin backend: Termix has no cron for plugins, so
- * a 30 second ctx.schedule job starts due jobs, and a 15 second one polls
- * running backups and restores on their hosts. Both run as the job's owner
- * (ctx.asUser), so the owner's secrets and host access apply.
+ * a 30 second ctx.schedule job starts due jobs, and a 20 second one reads
+ * running backups and restores on their hosts through the poller (one SSH
+ * session per run, never overlapping; see poller.ts). Both run as the job's
+ * owner (ctx.asUser), so the owner's secrets and host access apply.
  *
  * A job's next time is saved before it starts, so a crash can't start it
  * twice, and a time missed while Termix was down runs once on the next tick.
@@ -10,10 +11,11 @@
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import { jobNextRun } from "../shared/validate.js";
 import type { Engine } from "./engine.js";
+import { POLL_TICK_MS, type Poller } from "./poller.js";
 import type { Store } from "./store.js";
 
+export { POLL_TICK_MS };
 export const SCHEDULE_TICK_MS = 30_000;
-export const POLL_TICK_MS = 15_000;
 
 type KeepAwake = (reason: string, awake: boolean) => void;
 
@@ -26,6 +28,7 @@ export function createScheduler(
   ctx: PluginContext,
   store: Store,
   engine: Engine,
+  poller: Poller,
 ) {
   async function tick(now = new Date()): Promise<string[]> {
     const started: string[] = [];
@@ -68,14 +71,7 @@ export function createScheduler(
   }
 
   async function poll(): Promise<void> {
-    for (const run of await store.runningRuns()) {
-      try {
-        await ctx.asUser(run.ownerId, () => engine.poll(run));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        ctx.log.warn(`sftp-snap: could not poll run ${run.id}: ${message}`);
-      }
-    }
+    await poller.tick();
     await updateAwake();
   }
 

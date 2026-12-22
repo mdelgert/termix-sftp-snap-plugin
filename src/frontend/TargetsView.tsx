@@ -41,7 +41,6 @@ interface Draft {
   host: string;
   port: number;
   path: string;
-  runnerHostId: string;
   acceptNewHostKey: boolean;
   password: string;
   privateKey: string;
@@ -59,7 +58,6 @@ function draftOf(target: TargetView | null): Draft {
     host: target?.host ?? "",
     port: target?.port ?? 22,
     path: target?.path ?? "/srv/restic",
-    runnerHostId: target?.runnerHostId ? String(target.runnerHostId) : "",
     acceptNewHostKey: target?.acceptNewHostKey ?? true,
     password: "",
     privateKey: "",
@@ -85,15 +83,12 @@ function TargetEditor({
 
   let preview = "";
   try {
-    preview =
-      draft.auth === "termix-host"
-        ? ""
-        : buildRepoUrl({
-            user: draft.user,
-            host: draft.host,
-            port: Number(draft.port),
-            path: draft.path,
-          });
+    preview = buildRepoUrl({
+      user: draft.user,
+      host: draft.host,
+      port: Number(draft.port),
+      path: draft.path,
+    });
   } catch {
     preview = "";
   }
@@ -109,7 +104,6 @@ function TargetEditor({
       host: draft.host,
       port: Number(draft.port),
       path: draft.path,
-      runnerHostId: draft.runnerHostId ? Number(draft.runnerHostId) : null,
       acceptNewHostKey: draft.acceptNewHostKey,
       password: draft.password,
       privateKey: draft.privateKey,
@@ -145,63 +139,49 @@ function TargetEditor({
           onChange={(v) => set("name", v)}
           error={errors.name}
         />
-        <SelectField<TargetAuth>
-          label={t("targets.auth")}
-          value={draft.auth}
-          onChange={(v) => set("auth", v)}
-          options={[
-            { value: "key", label: t("targets.authKey") },
-            { value: "termix-host", label: t("targets.authTermixHost") },
-            { value: "source-default", label: t("targets.authSourceDefault") },
-          ]}
-          hint={t(`targets.authHint.${draft.auth}`)}
+        <HostSelect
+          label={t("targets.termixHost")}
+          value={draft.termixHostId}
+          onChange={(v) => set("termixHostId", v)}
+          onHost={(host) => {
+            if (!host) return;
+            setDraft((d) => ({
+              ...d,
+              host: host.ip || d.host,
+              port: host.port,
+              user: host.username || d.user,
+            }));
+          }}
+          hint={t("targets.termixHostHint")}
+          error={errors.termixHostId}
+          allowEmpty
         />
-        {draft.auth === "termix-host" && (
-          <HostSelect
-            label={t("targets.termixHost")}
-            value={draft.termixHostId}
-            onChange={(v) => set("termixHostId", v)}
-            hint={t("targets.termixHostHint")}
-            error={errors.termixHostId}
-          />
-        )}
-        {draft.auth !== "termix-host" && (
-          <FieldPair>
-            <TextField
-              label={t("targets.user")}
-              value={draft.user}
-              onChange={(v) => set("user", v)}
-              error={errors.user}
-              mono
-            />
-            <TextField
-              label={t("targets.host")}
-              value={draft.host}
-              onChange={(v) => set("host", v)}
-              error={errors.host}
-              mono
-              placeholder="backup.example.com"
-            />
-          </FieldPair>
-        )}
         <FieldPair>
-          {draft.auth !== "termix-host" ? (
-            <NumberField
-              label={t("targets.port")}
-              value={draft.port}
-              onChange={(v) => set("port", v)}
-              min={1}
-              max={65535}
-              error={errors.port}
-            />
-          ) : (
-            <TextField
-              label={t("targets.userOverride")}
-              value={draft.user}
-              onChange={(v) => set("user", v)}
-              mono
-            />
-          )}
+          <TextField
+            label={t("targets.user")}
+            value={draft.user}
+            onChange={(v) => set("user", v)}
+            error={errors.user}
+            mono
+          />
+          <TextField
+            label={t("targets.host")}
+            value={draft.host}
+            onChange={(v) => set("host", v)}
+            error={errors.host}
+            mono
+            placeholder="backup.example.com"
+          />
+        </FieldPair>
+        <FieldPair>
+          <NumberField
+            label={t("targets.port")}
+            value={draft.port}
+            onChange={(v) => set("port", v)}
+            min={1}
+            max={65535}
+            error={errors.port}
+          />
           <TextField
             label={t("targets.path")}
             value={draft.path}
@@ -224,6 +204,17 @@ function TargetEditor({
           placeholder={draft.hasPassword ? t("targets.keepStored") : ""}
           hint={t("targets.passwordHint")}
         />
+        <SelectField<TargetAuth>
+          label={t("targets.auth")}
+          value={draft.auth}
+          onChange={(v) => set("auth", v)}
+          options={[
+            { value: "key", label: t("targets.authKey") },
+            { value: "source-default", label: t("targets.authSourceDefault") },
+          ]}
+          hint={t(`targets.authHint.${draft.auth}`)}
+          error={errors.auth}
+        />
         {draft.auth === "key" && (
           <TextAreaField
             label={t("targets.privateKey")}
@@ -240,13 +231,6 @@ function TargetEditor({
             hint={t("targets.privateKeyHint")}
           />
         )}
-        <HostSelect
-          label={t("targets.runnerHost")}
-          value={draft.runnerHostId}
-          onChange={(v) => set("runnerHostId", v)}
-          hint={t("targets.runnerHostHint")}
-          allowEmpty
-        />
         <SwitchRow
           label={t("targets.acceptNew")}
           description={t("targets.acceptNewHint")}
@@ -319,6 +303,9 @@ export function TargetsView({
           title: action === "test" ? t("targets.testOk") : t("targets.initOk"),
           lines: [
             { label: t("targets.repoUrl"), value: String(data.repoUrl ?? "") },
+            ...(data.local
+              ? [{ label: t("targets.ranOn"), value: t("targets.ranLocal") }]
+              : []),
             ...(data.resticVersion
               ? [
                   {
@@ -398,6 +385,11 @@ export function TargetsView({
                 <ListBadge tone="muted">
                   {t(`targets.authShort.${target.auth}`)}
                 </ListBadge>
+                {target.termixHostId ? (
+                  <ListBadge tone="muted">
+                    {t("targets.onTermixHost")}
+                  </ListBadge>
+                ) : null}
                 {!target.hasPassword && (
                   <ListBadge tone="warning">
                     {t("targets.noPassword")}

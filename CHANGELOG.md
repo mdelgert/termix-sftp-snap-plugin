@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.1
+
+### Fixed
+
+- Watching a run no longer opens SSH connections: the Runs view and operations read the stored run, and one background poller reads the host every 20 seconds, never two sessions to one host at once and at most once per 15 seconds per run. 0.1.0 could open about 16 connections a minute and trip `ufw limit 22/tcp` (`connect ECONNREFUSED ...:22`). A finished run's folder is now removed in the same session.
+- Removed "Use a saved Termix host's key": Termix removes keys and passwords from hosts it gives a plugin without the critical `credentials:read` capability, so it always failed with "has no private key SFTP Snap can use". Existing targets with it switch to the source host's own ssh setup.
+- Restores default to `/var/tmp/sftp-snap-restore` instead of `/tmp`, which is often a small tmpfs (`disk quota exceeded`). `disk quota exceeded` and `no space left on device` now get their own message and hint.
+
+### Changed
+
+- The target form has no "Run restic from" host. Pick the Termix host the repository is on (optional): Test connection, Init repo and browsing then run restic there against the local path; otherwise they run on a job's source host.
+- The Snapshots view picks where restic runs from the job or target, and says which.
+
+### Added
+
+- Backup progress in the Runs view (percent, files and bytes done, time left, current file) instead of restic's raw JSON status lines; the raw stderr and command stay visible.
+- "Check now" for a running run, held to the same 15 second limit.
+- "Restore in place (/)" and a warning for `/tmp` and `/` restore folders.
+
 ## 0.1.0
 
 ### Added

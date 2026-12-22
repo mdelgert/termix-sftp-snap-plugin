@@ -3,12 +3,17 @@
  * DOM imports here, so these modules stay pure and unit testable.
  */
 
-/** How restic on the source host logs in to the SFTP target. */
+/**
+ * How restic on the source host logs in to the SFTP target.
+ *
+ * 0.1.0 also had "termix-host" (log in with a saved Termix host's key). Termix
+ * never hands a host's private key to a plugin without the critical
+ * credentials:read capability, so that option could not work; stored rows
+ * with it are read as "source-default" (see normalizeTarget).
+ */
 export type TargetAuth =
   /** A private key pasted into SFTP Snap, kept in ctx.secrets. */
   | "key"
-  /** The key of a saved Termix host, handed out by Termix's SSH pipeline. */
-  | "termix-host"
   /** Whatever the source host's own ~/.ssh config and agent offer. */
   | "source-default";
 
@@ -25,10 +30,13 @@ export interface Target {
   /** Repository path on the target. Absolute ("/srv/restic") or relative to the login's home. */
   path: string;
   auth: TargetAuth;
-  /** For auth "termix-host": the saved Termix host whose key is used. */
-  termixHostId?: number | null;
-  /** Termix host restic runs on for Test connection, Init repo and browsing. */
-  runnerHostId: number | null;
+  /**
+   * The saved Termix host the repository lives on, if any. Test connection,
+   * Init repo and browsing then run restic on that host against the local
+   * path, with no second host involved. Backups still go over SFTP from the
+   * job's source host.
+   */
+  termixHostId: number | null;
   /** Accept a target host key the first time it is seen (ssh StrictHostKeyChecking=accept-new). */
   acceptNewHostKey: boolean;
   createdAt: string;
@@ -113,6 +121,24 @@ export interface Run {
   hint: string | null;
   /** The restic command line, without secrets, for the log view. */
   command: string;
+  /** Latest backup progress from restic's JSON status lines, while running. */
+  progress?: BackupProgress | null;
+  /** When the background poller last read this run on its host. */
+  polledAt?: string | null;
+}
+
+/** One restic `--json` status line, reduced to what the Runs view shows. */
+export interface BackupProgress {
+  /** 0 to 1. */
+  percent: number;
+  secondsElapsed: number;
+  secondsRemaining: number | null;
+  totalFiles: number;
+  filesDone: number;
+  totalBytes: number;
+  bytesDone: number;
+  errorCount: number;
+  currentFiles: string[];
 }
 
 export interface BackupSummary {

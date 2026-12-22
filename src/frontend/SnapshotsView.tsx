@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "@termix-ssh/plugin-sdk/frontend";
+import { useHosts, useTranslation } from "@termix-ssh/plugin-sdk/frontend";
 import {
   Button,
   DataTable,
@@ -20,6 +20,7 @@ import {
   FolderUp,
   History,
   Link2,
+  TriangleAlert,
 } from "lucide-react";
 import { normalizeDir, parentDir } from "../shared/restic-json.js";
 import type {
@@ -29,17 +30,41 @@ import type {
   Snapshot,
   TargetView,
 } from "../shared/types.js";
+import {
+  DEFAULT_RESTORE_DIR,
+  IN_PLACE_RESTORE_DIR,
+  restoreDirWarning,
+} from "../shared/validate.js";
 import { get, post, toFailure, type ApiFailure } from "./api.js";
 import { ErrorBox, HostSelect, formatBytes, formatTime } from "./common.js";
 
+/**
+ * Where restic runs for a target's listings, as the backend picks it: the
+ * job's source host, else the target's Termix host, else the source host of
+ * a job that uses the target.
+ */
+export function runnerHostFor(
+  target: TargetView | null,
+  jobs: Job[],
+  jobId: string,
+): number | null {
+  if (!target) return null;
+  const job = jobs.find((j) => j.id === jobId && j.targetId === target.id);
+  if (job) return job.sourceHostId;
+  if (target.termixHostId) return target.termixHostId;
+  return jobs.find((j) => j.targetId === target.id)?.sourceHostId ?? null;
+}
+
 function Browser({
   target,
-  hostId,
+  jobId,
+  defaultHostId,
   snapshot,
   onRestoreStarted,
 }: {
   target: TargetView;
-  hostId: string;
+  jobId: string;
+  defaultHostId: string;
   snapshot: Snapshot;
   onRestoreStarted: (runId: string) => void;
 }) {
@@ -49,8 +74,9 @@ function Browser({
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [restoreHost, setRestoreHost] = useState(hostId);
-  const [targetDir, setTargetDir] = useState("/tmp/sftp-snap-restore");
+  const [restoreHost, setRestoreHost] = useState(defaultHostId);
+  const [targetDir, setTargetDir] = useState(DEFAULT_RESTORE_DIR);
+  const dirWarning = restoreDirWarning(targetDir);
   const [overwrite, setOverwrite] = useState<OverwriteMode>("if-changed");
   const [useSudo, setUseSudo] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -63,7 +89,7 @@ function Browser({
       const data = await get<LsResult>(`/targets/${target.id}/ls`, {
         snapshot: snapshot.id,
         dir: folder,
-        hostId,
+        ...(jobId ? { jobId } : {}),
       });
       setListing(data);
       setDir(folder);
@@ -240,6 +266,31 @@ function Browser({
             hint={t("snapshots.targetDirHint")}
           />
         </FieldPair>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setTargetDir(DEFAULT_RESTORE_DIR)}
+          >
+            {t("snapshots.useDefaultDir")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setTargetDir(IN_PLACE_RESTORE_DIR)}
+          >
+            {t("snapshots.restoreInPlace")}
+          </Button>
+        </div>
+        {dirWarning && (
+          <p
+            className="flex items-start gap-2 text-xs text-warning"
+            data-testid="restore-dir-warning"
+          >
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+            {dirWarning}
+          </p>
+        )}
         <SelectField<OverwriteMode>
           label={t("snapshots.overwrite")}
           value={overwrite}
@@ -283,12 +334,17 @@ export function SnapshotsView({
   onRunStarted: (runId: string) => void;
 }) {
   const { t } = useTranslation();
+  const { hosts } = useHosts();
   const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
   const target = targets.find((tg) => tg.id === targetId) ?? null;
-  const [hostId, setHostId] = useState(
-    target?.runnerHostId ? String(target.runnerHostId) : "",
-  );
   const [jobId, setJobId] = useState("");
+  const runner = runnerHostFor(target, jobs, jobId);
+  const runnerHost = hosts.find((h) => String(h.id) === String(runner));
+  const runnerName = runnerHost
+    ? runnerHost.name || runnerHost.ip
+    : runner
+      ? `#${runner}`
+      : null;
   const [snapshots, setSnapshots] = useState<Snapshot[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
@@ -305,10 +361,7 @@ export function SnapshotsView({
     try {
       const data = await get<{ snapshots: Snapshot[] }>(
         `/targets/${targetId}/snapshots`,
-        {
-          hostId,
-          ...(jobId ? { jobId } : {}),
-        },
+        jobId ? { jobId } : {},
       );
       setSnapshots(data.snapshots);
     } catch (error) {
@@ -329,7 +382,8 @@ export function SnapshotsView({
         </div>
         <Browser
           target={target}
-          hostId={hostId}
+          jobId={jobId}
+          defaultHostId={runner ? String(runner) : ""}
           snapshot={open}
           onRestoreStarted={onRunStarted}
         />
@@ -346,32 +400,39 @@ export function SnapshotsView({
             value={targetId}
             onChange={(v) => {
               setTargetId(v);
-              const next = targets.find((tg) => tg.id === v);
-              setHostId(next?.runnerHostId ? String(next.runnerHostId) : "");
+              setJobId("");
               setSnapshots(null);
             }}
             options={targets.map((tg) => ({ value: tg.id, label: tg.name }))}
           />
-          <HostSelect
-            label={t("snapshots.runFrom")}
-            value={hostId}
-            onChange={setHostId}
-            hint={t("snapshots.runFromHint")}
+          <SelectField
+            label={t("snapshots.job")}
+            value={jobId}
+            onChange={(v) => {
+              setJobId(v);
+              setSnapshots(null);
+            }}
+            options={[
+              { value: "", label: t("snapshots.allJobs") },
+              ...jobs
+                .filter((j) => j.targetId === targetId)
+                .map((j) => ({ value: j.id, label: j.name })),
+            ]}
           />
         </FieldPair>
-        <SelectField
-          label={t("snapshots.job")}
-          value={jobId}
-          onChange={setJobId}
-          options={[
-            { value: "", label: t("snapshots.allJobs") },
-            ...jobs
-              .filter((j) => j.targetId === targetId)
-              .map((j) => ({ value: j.id, label: j.name })),
-          ]}
-        />
+        <p className="text-xs text-muted-foreground" data-testid="runs-on">
+          {runnerName
+            ? t("snapshots.runsOn", {
+                host: runnerName,
+                how:
+                  target?.termixHostId === runner
+                    ? t("snapshots.runsOnLocal")
+                    : t("snapshots.runsOnSftp"),
+              })
+            : t("snapshots.noRunner")}
+        </p>
         <div>
-          <Button size="sm" disabled={!hostId || loading} onClick={load}>
+          <Button size="sm" disabled={!runner || loading} onClick={load}>
             <History className="size-3.5" />{" "}
             {loading ? t("common.working") : t("snapshots.load")}
           </Button>

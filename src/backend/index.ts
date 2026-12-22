@@ -2,6 +2,7 @@ import type { Router } from "express";
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import { Engine } from "./engine.js";
 import { registerOperations } from "./operations.js";
+import { createPoller } from "./poller.js";
 import { registerRoutes } from "./routes.js";
 import { createScheduler } from "./scheduler.js";
 import { Store } from "./store.js";
@@ -9,9 +10,10 @@ import { Store } from "./store.js";
 export async function activate(ctx: PluginContext) {
   const store = new Store(ctx.kv);
   const engine = new Engine(ctx, store);
-  registerRoutes(ctx.http.router<Router>(), ctx, store, engine);
+  const poller = createPoller(ctx, store, engine);
+  registerRoutes(ctx.http.router<Router>(), ctx, store, engine, poller);
   registerOperations(ctx, store, engine);
-  const scheduler = createScheduler(ctx, store, engine);
+  const scheduler = createScheduler(ctx, store, engine, poller);
   scheduler.start();
   await scheduler.updateAwake();
   if (typeof ctx.diagnostics?.provide === "function") {

@@ -56,17 +56,23 @@ Or install a release file by hand: download `sftp-snap-<version>.tmxplug` from
 
 A target is one restic repository on an SFTP server.
 
-| Field                  | Notes                                                                                                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How restic logs in     | **Paste a private key** (stored in Termix's encrypted per-user secrets), **Use a saved Termix host's key** (address, port, user and key come from that host), or **The source host's own ssh setup** (its `~/.ssh/config`, keys and agent). |
-| User / Host / Port     | Host can be a name, IPv4 or IPv6. Port 22 gives `sftp:user@host:/path`; any other gives `sftp://user@host:PORT//path`.                                                                                                                      |
-| Repository path        | Absolute (`/srv/restic`) or relative to the login's home.                                                                                                                                                                                   |
-| Repository password    | restic's encryption password, stored in Termix's encrypted secrets. Lose it and the backups can't be read.                                                                                                                                  |
-| Run restic from        | The Termix host used for **Test connection**, **Init repo** and snapshot browsing.                                                                                                                                                          |
-| Trust key on first use | `StrictHostKeyChecking=accept-new` with SFTP Snap's own `~/.cache/sftp-snap/known_hosts` on the source host. Off: the target's key must already be known there.                                                                             |
+| Field                        | Notes                                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository is on Termix host | Optional. If the SFTP server is saved in Termix, pick it: its address, port and user fill in, and Test connection, Init repo and browsing run restic **on that host**, opening the path as a local folder (restic must be installed there; its Termix login should be the SFTP user so the files belong to it). |
+| User / Host / Port           | Host can be a name, IPv4 or IPv6. Port 22 gives `sftp:user@host:/path`; any other gives `sftp://user@host:PORT//path`.                                                                                                                                                                                          |
+| Repository path              | Absolute (`/srv/restic`) or relative to the login's home.                                                                                                                                                                                                                                                       |
+| Repository password          | restic's encryption password, stored in Termix's encrypted secrets. Lose it and the backups can't be read.                                                                                                                                                                                                      |
+| How the source host logs in  | **Paste a private key** (stored in Termix's encrypted per-user secrets) or **The source host's own ssh setup** (its `~/.ssh/config`, keys and agent). Used by backups and restores, which run on a job's source host and reach the target over SFTP.                                                            |
+| Trust key on first use       | `StrictHostKeyChecking=accept-new` with SFTP Snap's own `~/.cache/sftp-snap/known_hosts` on the source host. Off: the target's key must already be known there.                                                                                                                                                 |
 
 Buttons: **Test connection** runs `restic cat config` (and reports the restic version and
-repository id); **Init repo** runs `restic init`.
+repository id); **Init repo** runs `restic init`. They run on the target's Termix host when
+it has one, otherwise on the source host of a job that uses the target (add the job first).
+
+There is no "use a saved Termix host's key" login: Termix's `ctx.ssh.resolveHost` removes
+every secret field (`key`, `password`, `keyPassword`, ...) from hosts it gives a plugin
+unless the plugin declares the critical `credentials:read` capability, which SFTP Snap
+doesn't ask for. Paste a key made for backups instead, or use the source host's ssh setup.
 
 ### 2. Jobs and schedules
 
@@ -92,12 +98,18 @@ own backend: a `ctx.schedule` job checks every 30 seconds for due jobs and start
 as the job's owner (`ctx.asUser`, so their secrets and host access apply). Nothing is
 written to the source host's crontab. A time missed while Termix was down runs once on
 the next check. Backups and restores run **detached** on the source host (`setsid`, or
-`nohup`), so they can take hours; a 15 second job polls them and records the result.
+`nohup`), so they can take hours. One background job reads them every 20 seconds
+(one SSH session per run, never two to the same host at once, never more often than every
+15 seconds); the Runs view and operations only read what it recorded, so watching a run
+opens no SSH connections. This matters on hosts that rate limit SSH, like Omarchy's
+`ufw limit 22/tcp` (6 connections in 30 s). **Check now** on a running run reads it
+immediately, within the same 15 second limit.
 
 ### 3. Snapshots, browse and restore
 
-Pick a target and a host to run restic from, then **List snapshots**
-(`restic snapshots --json`, optionally only one job's). Click a snapshot to browse it
+Pick a target (and optionally a job), then **List snapshots**
+(`restic snapshots --json`, optionally only one job's). restic runs on the job's source
+host, or the target's Termix host, or a job's source host; the view says which. Click a snapshot to browse it
 folder by folder. Tick files or folders to restore only those (`--include`), or tick
 nothing to restore the whole snapshot. Pick the host and folder to restore into
 (`restic restore <id> --target <folder>`) and what to do with existing files
@@ -137,7 +149,10 @@ You need two machines (or containers) reachable from each other, both saved in T
 3. **Add a target.** Targets → Add target: name `test`, **Paste a private key**,
    user `backup`, host = the sftp host (try its IPv6 address or a custom port if you have
    one), path `/srv/restic`, a repository password, paste `sftp-snap-test` (the private
-   key), **Run restic from** = source. Save. The repository line shows the restic URL.
+   key). If `sftp` is saved in Termix you can pick it under **Repository is on Termix
+   host** instead of typing the address. Save. The repository line shows the restic URL.
+   (Without the Termix host link, add the job from step 7 first: Test and Init run on its
+   source host.)
 4. **Test before init.** Press **Test connection**: it fails with
    "There is no restic repository at the target path yet", exit code 10 (or 1 on restic
    < 0.17), and restic's stderr ("Is there a repository at the following location?").
@@ -155,10 +170,11 @@ You need two machines (or containers) reachable from each other, both saved in T
    with trigger "scheduled" appears. Set it back.
 9. **Browse.** Snapshots → target `test` → List snapshots → click the snapshot → open
    `etc`, then a subfolder. Each click lists only that folder.
-10. **Restore.** Tick `/etc/hostname` (or a folder), restore into `/tmp/sftp-snap-restore`
-    on the source, "Overwrite if changed" → the run succeeds and
-    `/tmp/sftp-snap-restore/etc/hostname` exists. Restore again with nothing ticked to get
-    the whole snapshot.
+10. **Restore.** Tick `/etc/hostname` (or a folder), restore into the default
+    `/var/tmp/sftp-snap-restore` on the source, "Overwrite if changed" → the run succeeds
+    and `/var/tmp/sftp-snap-restore/etc/hostname` exists. Type a `/tmp/...` folder to see
+    the tmpfs warning; **Restore in place (/)** puts files back at their original paths
+    (usually needs sudo). Restore again with nothing ticked to get the whole snapshot.
 11. **Errors stay real.** Stop sshd on `sftp` (or change the target's port) and run the
     backup: the run fails with "restic could not reach the target over SFTP" plus restic's
     own stderr (`ssh command exited`, `Connection refused`) and exit code.

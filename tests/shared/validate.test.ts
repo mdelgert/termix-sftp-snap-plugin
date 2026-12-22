@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_RESTORE_DIR,
   checkJob,
   checkRestore,
   checkTarget,
   lines,
+  normalizeTarget,
+  restoreDirWarning,
 } from "../../src/shared/validate.js";
 
 const KEY =
@@ -48,14 +51,21 @@ describe("checkTarget", () => {
     ).toBeTruthy();
   });
 
-  it("needs a Termix host for termix-host auth and no key for source-default", () => {
+  it("refuses the removed termix-host login and needs no key for source-default", () => {
     expect(
       checkTarget({ ...good, auth: "termix-host", privateKey: "" }).errors
-        ?.termixHostId,
+        ?.auth,
     ).toBeTruthy();
     expect(
       checkTarget({ ...good, auth: "source-default", privateKey: "" }).ok,
     ).toBe(true);
+  });
+
+  it("keeps an optional Termix host for the repository and drops runnerHostId", () => {
+    const r = checkTarget({ ...good, termixHostId: "7", runnerHostId: 3 });
+    expect(r.value?.termixHostId).toBe(7);
+    expect(r.value).not.toHaveProperty("runnerHostId");
+    expect(checkTarget(good).value?.termixHostId).toBeNull();
   });
 
   it("refuses short passwords and unknown auth", () => {
@@ -145,5 +155,50 @@ describe("checkRestore", () => {
   it("splits lines", () => {
     expect(lines(" a \n\n b")).toEqual(["a", "b"]);
     expect(lines(["x", " "])).toEqual(["x"]);
+  });
+});
+
+describe("normalizeTarget (0.1.0 rows)", () => {
+  it("drops runnerHostId and turns termix-host auth into source-default", () => {
+    const row = normalizeTarget({
+      id: "t",
+      auth: "termix-host",
+      termixHostId: 2,
+      runnerHostId: 1,
+    });
+    expect(row).toEqual({ id: "t", auth: "source-default", termixHostId: 2 });
+  });
+
+  it("keeps key auth and fills a missing termixHostId", () => {
+    expect(normalizeTarget({ id: "t", auth: "key" })).toEqual({
+      id: "t",
+      auth: "key",
+      termixHostId: null,
+    });
+  });
+});
+
+describe("restore folder", () => {
+  it("defaults to a disk-backed folder, not /tmp", () => {
+    expect(DEFAULT_RESTORE_DIR).toBe("/var/tmp/sftp-snap-restore");
+    expect(DEFAULT_RESTORE_DIR.startsWith("/tmp")).toBe(false);
+    expect(restoreDirWarning(DEFAULT_RESTORE_DIR)).toBeNull();
+    expect(restoreDirWarning("/home/me/restore")).toBeNull();
+  });
+
+  it("warns about /tmp and about restoring in place", () => {
+    expect(restoreDirWarning("/tmp/sftp-snap-restore")).toMatch(
+      /disk quota exceeded/,
+    );
+    expect(restoreDirWarning(" /tmp ")).toMatch(/tmpfs/);
+    expect(restoreDirWarning("/tmpfoo")).toBeNull();
+    expect(restoreDirWarning("/")).toMatch(/original path/);
+  });
+
+  it("suggests the default folder in the error for a relative one", () => {
+    expect(
+      checkRestore({ snapshotId: "abcdef12", hostId: 1, targetDir: "r" }).errors
+        ?.targetDir,
+    ).toContain(DEFAULT_RESTORE_DIR);
   });
 });

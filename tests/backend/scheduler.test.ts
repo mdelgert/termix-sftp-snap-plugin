@@ -13,6 +13,7 @@ import {
   passwordKey,
   privateKeyKey,
 } from "../../src/backend/engine.js";
+import { createPoller, pollerOptions } from "../../src/backend/poller.js";
 import { createScheduler } from "../../src/backend/scheduler.js";
 import { Store } from "../../src/backend/store.js";
 import type { Job, Target } from "../../src/shared/types.js";
@@ -40,7 +41,6 @@ const target: Target = {
   path: "/srv/restic",
   auth: "key",
   termixHostId: null,
-  runnerHostId: 1,
   acceptNewHostKey: true,
   createdAt: now.toISOString(),
   updatedAt: now.toISOString(),
@@ -74,7 +74,18 @@ const job: Job = {
   updatedAt: now.toISOString(),
 };
 
+function schedulerFor(store: Store) {
+  const engine = new Engine(mock.ctx, store);
+  return createScheduler(
+    mock.ctx,
+    store,
+    engine,
+    createPoller(mock.ctx, store, engine),
+  );
+}
+
 beforeEach(async () => {
+  pollerOptions.minGapMs = 0;
   host = createFakeHost();
   mock = createMockCtx({
     pluginId: manifest.id,
@@ -108,7 +119,7 @@ afterEach(() => host.dispose());
 describe("activate", () => {
   it("registers the declared schedules and operations", async () => {
     await activate(mock.ctx);
-    expect(mock.scheduled.map((s) => s.ms).sort()).toEqual([15000, 30000]);
+    expect(mock.scheduled.map((s) => s.ms).sort()).toEqual([20000, 30000]);
     expect([...mock.operationHandlers.keys()].sort()).toEqual([
       "sftp-snap.list-jobs",
       "sftp-snap.list-snapshots",
@@ -123,11 +134,7 @@ describe("scheduler", () => {
     const store = new Store(mock.ctx.kv);
     await store.saveTarget(target);
     await store.saveJob(job);
-    const scheduler = createScheduler(
-      mock.ctx,
-      store,
-      new Engine(mock.ctx, store),
-    );
+    const scheduler = schedulerFor(store);
     mock.setActor(undefined as never);
 
     const started = await scheduler.tick(now);
@@ -158,11 +165,7 @@ describe("scheduler", () => {
     await store.saveJob({ ...job, id: "off", enabled: false });
     await store.saveJob({ ...job, id: "manual", cron: "", preset: "none" });
     await store.saveJob({ ...job, id: "new", nextRunAt: null });
-    const scheduler = createScheduler(
-      mock.ctx,
-      store,
-      new Engine(mock.ctx, store),
-    );
+    const scheduler = schedulerFor(store);
     expect(await scheduler.tick(now)).toEqual([]);
     expect((await store.job("new"))?.nextRunAt).toBe(
       "2026-12-22T02:00:00.000Z",
@@ -172,11 +175,7 @@ describe("scheduler", () => {
   it("records a job that could not start", async () => {
     const store = new Store(mock.ctx.kv);
     await store.saveJob({ ...job, targetId: "gone" });
-    const scheduler = createScheduler(
-      mock.ctx,
-      store,
-      new Engine(mock.ctx, store),
-    );
+    const scheduler = schedulerFor(store);
     expect(await scheduler.tick(now)).toEqual([]);
     expect((await store.job("j1"))?.lastStatus).toBe("failed");
   });
@@ -196,9 +195,23 @@ describe("operations", () => {
     await store.saveTarget(target);
     await store.saveJob(job);
     {
-      const result = await mock.operationHandlers
-        .get("sftp-snap.run-backup")!
-        .run({ job: "etc nightly" }, opContext());
+      // The operation only reads the store; the background poll schedule
+      // reads the host, so run it while the operation waits.
+      let waiting = true;
+      const ticking = (async () => {
+        while (waiting) {
+          await mock.runScheduled();
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      })();
+      const result = await Promise.resolve(
+        mock.operationHandlers
+          .get("sftp-snap.run-backup")!
+          .run({ job: "etc nightly" }, opContext()),
+      ).finally(() => {
+        waiting = false;
+      });
+      await ticking;
       expect(result).toMatchObject({
         changed: true,
         data: { status: "success" },
@@ -227,6 +240,7 @@ describe("operations", () => {
     await activate(mock.ctx);
     const store = new Store(mock.ctx.kv);
     await store.saveTarget(target);
+    await store.saveJob(job);
     host.write("fail_snapshots", "Fatal: wrong password or no key found\n");
     host.write("fail_snapshots_code", "12");
     await expect(

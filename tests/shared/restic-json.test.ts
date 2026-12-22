@@ -3,10 +3,13 @@ import {
   isDirectChild,
   normalizeDir,
   parentDir,
+  isStatusLine,
   parseBackupSummary,
   parseLs,
+  parseProgress,
   parseResticVersion,
   parseSnapshots,
+  readableOutput,
 } from "../../src/shared/restic-json.js";
 
 const node = (
@@ -206,5 +209,53 @@ describe("parseResticVersion", () => {
       parseResticVersion("restic 0.16.4 compiled with go1.21.6 on linux/amd64"),
     ).toBe("0.16.4");
     expect(parseResticVersion("nothing")).toBeNull();
+  });
+});
+
+describe("backup progress", () => {
+  const status = (pct: number, extra = "") =>
+    `{"message_type":"status","seconds_elapsed":10,"seconds_remaining":30,"percent_done":${pct},"total_files":100,"files_done":25,"total_bytes":1048576,"bytes_done":262144,"error_count":0,"current_files":["/etc/a","/etc/b"]${extra}}`;
+  const summary =
+    '{"message_type":"summary","files_new":1,"total_files_processed":100,"snapshot_id":"abc"}';
+
+  it("reads the newest status line", () => {
+    const out = [status(0.1), status(0.25), summary].join("\n");
+    expect(parseProgress(out)).toEqual({
+      percent: 0.25,
+      secondsElapsed: 10,
+      secondsRemaining: 30,
+      totalFiles: 100,
+      filesDone: 25,
+      totalBytes: 1048576,
+      bytesDone: 262144,
+      errorCount: 0,
+      currentFiles: ["/etc/a", "/etc/b"],
+    });
+  });
+
+  it("skips a status line cut by tail and clamps odd values", () => {
+    const out = [status(1.7), status(0.3).slice(0, 40)].join("\n");
+    expect(parseProgress(out)?.percent).toBe(1);
+    expect(parseProgress("plain text\n")).toBeNull();
+    expect(
+      parseProgress(
+        '{"message_type":"status","percent_done":0.5,"seconds_remaining":null}',
+      ),
+    ).toMatchObject({ percent: 0.5, secondsRemaining: null, currentFiles: [] });
+  });
+
+  it("drops status and summary JSON from the readable output, keeping the rest", () => {
+    const err =
+      '{"message_type":"error","error":{"message":"permission denied"},"item":"/etc/shadow"}';
+    const out = [
+      status(0.1),
+      "using parent snapshot abc",
+      status(0.9),
+      err,
+      summary,
+    ].join("\n");
+    expect(isStatusLine(status(0.1))).toBe(true);
+    expect(isStatusLine(err)).toBe(false);
+    expect(readableOutput(out)).toBe(`using parent snapshot abc\n${err}`);
   });
 });

@@ -10,7 +10,9 @@ import {
   normalizeDir,
   parseBackupSummary,
   parseLs,
+  parseProgress,
   parseResticVersion,
+  readableOutput,
   parseSnapshots,
 } from "../shared/restic-json.js";
 import type {
@@ -29,7 +31,6 @@ import {
   backupScript,
   cancelScript,
   catConfigScript,
-  cleanupScript,
   initScript,
   lsScript,
   parsePoll,
@@ -87,8 +88,17 @@ export class Engine {
     private readonly store: Store,
   ) {}
 
-  /** The repository access for a target, with the acting user's secrets. */
-  async access(target: Target, useSudo = false): Promise<RepoAccess> {
+  /**
+   * The repository access for a target, with the acting user's secrets.
+   * When restic runs on the target's own Termix host (hostId equals
+   * target.termixHostId) the repository is opened as a local path: no SFTP,
+   * no key, nothing else that can fail.
+   */
+  async access(
+    target: Target,
+    hostId: number,
+    useSudo = false,
+  ): Promise<RepoAccess> {
     const password = await this.ctx.secrets.get(passwordKey(target.id));
     if (!password) {
       throw new SnapError(
@@ -98,7 +108,18 @@ export class Engine {
         "Edit the target and enter the restic repository password.",
       );
     }
-    let endpoint = endpointOf(target);
+    const endpoint = endpointOf(target);
+    if (isLocal(target, hostId)) {
+      return {
+        endpoint,
+        repoUrl: target.path,
+        password,
+        privateKey: null,
+        acceptNewHostKey: target.acceptNewHostKey,
+        useSudo,
+        local: true,
+      };
+    }
     let privateKey: string | null = null;
     if (target.auth === "key") {
       privateKey = await this.ctx.secrets.get(privateKeyKey(target.id));
@@ -110,10 +131,6 @@ export class Engine {
           "Edit the target and paste the private key restic should log in with.",
         );
       }
-    } else if (target.auth === "termix-host") {
-      const resolved = await this.termixHostLogin(target);
-      endpoint = { ...endpoint, ...resolved.endpoint };
-      privateKey = resolved.privateKey;
     }
     return {
       endpoint,
@@ -125,55 +142,23 @@ export class Engine {
     };
   }
 
-  /** Address and key of a saved Termix host, through Termix's own resolver. */
-  private async termixHostLogin(target: Target): Promise<{
-    endpoint: Partial<SftpEndpoint>;
-    privateKey: string;
-  }> {
-    const id = Number(target.termixHostId);
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new SnapError("Pick the Termix host to use as the target", 400);
-    }
-    const host = await this.ctx.ssh.resolveHost(id);
-    if (!host) {
-      throw new SnapError(
-        "That Termix host is gone or you can't use it",
-        404,
-        "host_not_found",
-      );
-    }
-    const key =
-      typeof host.key === "string" && host.key.includes("PRIVATE KEY")
-        ? host.key
-        : typeof host.privateKey === "string" &&
-            host.privateKey.includes("PRIVATE KEY")
-          ? host.privateKey
-          : null;
-    if (!key) {
-      throw new SnapError(
-        `Termix host "${String(host.name ?? id)}" has no private key SFTP Snap can use (it logs in with ${String(host.authType ?? "something else")})`,
-        400,
-        "key_missing",
-        'restic\'s sftp backend logs in with a key. Give the Termix host a key without a passphrase, or use "Paste a private key".',
-      );
-    }
-    const passphrase = host.keyPassword ?? host.passphrase;
-    if (typeof passphrase === "string" && passphrase) {
-      throw new SnapError(
-        "The Termix host's key has a passphrase",
-        400,
-        "key_passphrase",
-        "restic runs ssh without a terminal, so it can't type a passphrase. Use a key without one.",
-      );
-    }
-    return {
-      endpoint: {
-        host: host.ip,
-        port: Number(host.port) || 22,
-        user: host.username,
-      },
-      privateKey: key,
-    };
+  /**
+   * The host a target's own commands (Test connection, Init repo, browsing)
+   * run on when the caller names none: the Termix host the repository lives
+   * on, else the source host of a job that uses the target.
+   */
+  async defaultHost(target: Target): Promise<number> {
+    if (target.termixHostId) return target.termixHostId;
+    const job = (await this.store.jobs(target.ownerId)).find(
+      (j) => j.targetId === target.id,
+    );
+    if (job) return job.sourceHostId;
+    throw new SnapError(
+      "SFTP Snap doesn't know which host to run restic on for this target yet",
+      400,
+      "host_required",
+      'Pick "Repository is on Termix host" in the target if the SFTP server is a saved Termix host, or add a job that uses this target: its source host is used.',
+    );
   }
 
   /** Runs a script on the host. Termix connection errors become SnapErrors. */
@@ -192,12 +177,14 @@ export class Engine {
     } catch (error) {
       const err = error as { message?: string; code?: string };
       throw new SnapError(
-        `Termix could not run the command on the source host: ${err?.message ?? String(error)}`,
+        `Termix could not run the command on the host: ${err?.message ?? String(error)}`,
         502,
         typeof err?.code === "string" ? err.code.toLowerCase() : "ssh_failed",
         err?.code === "HOST_KEY_UNVERIFIED" || err?.code === "HOST_KEY_CHANGED"
-          ? "Open a terminal to the source host in Termix once to trust its key."
-          : null,
+          ? "Open a terminal to the host in Termix once to trust its key."
+          : /ECONNREFUSED/.test(err?.message ?? "")
+            ? "The host refused the SSH connection. If it rate limits SSH (ufw limit 22/tcp allows 6 connections in 30 s), wait a minute and try again."
+            : null,
       );
     }
   }
@@ -274,7 +261,7 @@ export class Engine {
 
   /** Test connection: `restic cat config`. */
   async testConnection(target: Target, hostId: number) {
-    const access = await this.access(target);
+    const access = await this.access(target, hostId);
     const restic = await this.checkRestic(hostId);
     if (!restic.installed && restic.error) {
       throw new ResticError(restic.error.details);
@@ -290,6 +277,7 @@ export class Engine {
     return {
       ok: true,
       repoUrl: access.repoUrl,
+      local: access.local === true,
       resticVersion: restic.version,
       repositoryId: typeof config.id === "string" ? config.id : null,
       repositoryVersion:
@@ -300,7 +288,7 @@ export class Engine {
 
   /** Init repo: `restic init`. */
   async init(target: Target, hostId: number) {
-    const access = await this.access(target);
+    const access = await this.access(target, hostId);
     const script = initScript(access);
     const { stdout, stderr } = await this.runShort(hostId, script, access);
     return {
@@ -316,7 +304,7 @@ export class Engine {
     hostId: number,
     tag?: string,
   ): Promise<{ snapshots: Snapshot[]; command: string }> {
-    const access = await this.access(target);
+    const access = await this.access(target, hostId);
     const script = snapshotsScript(access, tag);
     const { stdout, truncated } = await this.runShort(hostId, script, access, {
       timeoutMs: LIST_TIMEOUT,
@@ -348,7 +336,7 @@ export class Engine {
     snapshotId: string,
     dir: string,
   ): Promise<LsResult & { command: string }> {
-    const access = await this.access(target);
+    const access = await this.access(target, hostId);
     const folder = normalizeDir(dir);
     const script = lsScript(access, snapshotId, folder);
     const result = await this.exec(hostId, script.script, {
@@ -406,6 +394,8 @@ export class Engine {
       stderrTail: "",
       error: null,
       hint: null,
+      progress: null,
+      polledAt: null,
     };
   }
 
@@ -424,7 +414,7 @@ export class Engine {
         "already_running",
       );
     }
-    const access = await this.access(target, job.useSudo);
+    const access = await this.access(target, job.sourceHostId, job.useSudo);
     const runId = newId();
     const script = backupScript(access, {
       runId,
@@ -465,7 +455,7 @@ export class Engine {
     useSudo: boolean;
     trigger: RunTrigger;
   }): Promise<Run> {
-    const access = await this.access(input.target, input.useSudo);
+    const access = await this.access(input.target, input.hostId, input.useSudo);
     const runId = newId();
     const script = restoreScript(access, {
       runId,
@@ -513,17 +503,30 @@ export class Engine {
     await this.store.saveRun(run);
   }
 
-  /** Reads a running run's state from the host and records it. */
+  /**
+   * Reads a running run's state from the host (one SSH session) and records
+   * it. Only the background poller calls this; routes answer from the store.
+   */
   async poll(run: Run): Promise<Run> {
     if (run.status !== "running") return run;
     const result = await this.exec(run.hostId, pollScript(run.id), {
       timeoutMs: 30_000,
     });
-    if (result.code !== 0) return run;
+    const polledAt = new Date().toISOString();
+    if (result.code !== 0) {
+      const touched = { ...run, polledAt };
+      await this.store.saveRun(touched);
+      return touched;
+    }
     const poll = parsePoll(result.stdout);
     const updated: Run = {
       ...run,
-      stdoutTail: tail(poll.out, 16 * 1024),
+      polledAt,
+      progress:
+        run.kind === "backup"
+          ? (parseProgress(poll.out) ?? run.progress ?? null)
+          : null,
+      stdoutTail: tail(readableOutput(poll.out), 16 * 1024),
       stderrTail: tail(
         [poll.init, poll.err].filter(Boolean).join("\n"),
         16 * 1024,
@@ -533,20 +536,13 @@ export class Engine {
       await this.store.saveRun(updated);
       return updated;
     }
-    updated.finishedAt = new Date().toISOString();
+    updated.finishedAt = polledAt;
     updated.exitCode = poll.exitCode;
     updated.forgetExitCode = poll.forgetExitCode;
+    updated.progress = null;
     if (run.kind === "backup") {
       updated.summary = parseBackupSummary(poll.out);
       updated.snapshotId = updated.summary?.snapshotId ?? null;
-      // Keep the readable part: the summary replaces restic's status lines.
-      updated.stdoutTail = tail(
-        poll.out
-          .split("\n")
-          .filter((line) => !line.includes('"message_type":"status"'))
-          .join("\n"),
-        16 * 1024,
-      );
       if (poll.forget) {
         updated.stdoutTail =
           `${updated.stdoutTail}\n\n# restic forget\n${tail(poll.forget, 8 * 1024)}`.trim();
@@ -582,11 +578,6 @@ export class Engine {
     if (updated.jobId) {
       await this.store.patchJob(updated.jobId, { lastStatus: updated.status });
     }
-    if (poll.state === "done") {
-      await this.exec(run.hostId, cleanupScript(run.id), {
-        timeoutMs: 30_000,
-      }).catch(() => undefined);
-    }
     return updated;
   }
 
@@ -594,6 +585,11 @@ export class Engine {
     if (run.status !== "running") return;
     await this.exec(run.hostId, cancelScript(run.id), { timeoutMs: 30_000 });
   }
+}
+
+/** Whether restic runs on the target's own Termix host (local repository). */
+export function isLocal(target: Target, hostId: number): boolean {
+  return target.termixHostId != null && target.termixHostId === hostId;
 }
 
 export function finalStatus(

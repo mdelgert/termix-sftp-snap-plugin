@@ -13,8 +13,11 @@ import { checkRestore } from "../shared/validate.js";
 import { Engine, SnapError, jobTag } from "./engine.js";
 import type { Store } from "./store.js";
 
-/** Polls quickly at first, then every 10 seconds. */
-const WAIT_STEPS_MS = [500, 1_000, 2_000, 5_000, 10_000];
+/**
+ * How often a waiting operation re-reads the run from the store. It never
+ * opens SSH itself: the background poller (poller.ts) reads the host.
+ */
+const WAIT_STEPS_MS = [500, 1_000, 2_000, 5_000];
 
 function owner(ctx: PluginContext): string {
   const id = ctx.currentActor();
@@ -64,9 +67,13 @@ async function findTarget(
   return target;
 }
 
-/** Polls a detached run until it ends or the operation is cancelled. */
+/**
+ * Waits for a detached run to end, reading the store the background poller
+ * updates, until it ends or the operation is cancelled.
+ */
 async function waitForRun(
   engine: Engine,
+  store: Store,
   run: Run,
   op: PluginOperationContext,
 ): Promise<Run> {
@@ -75,7 +82,7 @@ async function waitForRun(
   while (current.status === "running" && !op.signal.aborted) {
     const wait = WAIT_STEPS_MS[Math.min(step++, WAIT_STEPS_MS.length - 1)];
     await new Promise((resolve) => setTimeout(resolve, wait));
-    current = await engine.poll(current);
+    current = (await store.run(current.id)) ?? current;
   }
   if (current.status === "running")
     await engine.cancel(current).catch(() => undefined);
@@ -150,7 +157,7 @@ export function registerOperations(
             data: { runId: run.id },
           };
         }
-        return runResult(await waitForRun(engine, run, op));
+        return runResult(await waitForRun(engine, store, run, op));
       } catch (error) {
         rethrow(error);
       }
@@ -163,7 +170,7 @@ export function registerOperations(
         const userId = owner(ctx);
         let target: Target;
         let tag: string | undefined;
-        let hostId: number | null;
+        let hostId: number;
         if (input.job) {
           const job = await findJob(store, userId, input.job);
           target = await findTarget(store, userId, job.targetId);
@@ -171,10 +178,8 @@ export function registerOperations(
           hostId = job.sourceHostId;
         } else {
           target = await findTarget(store, userId, input.target);
-          hostId = target.runnerHostId;
+          hostId = await engine.defaultHost(target);
         }
-        if (!hostId)
-          throw new SnapError('Set the target\'s "Run restic from" host first');
         const access = await ctx.hosts.checkAccess(hostId, "connect");
         if (!access.hasAccess)
           throw new SnapError("You can't use that host", 403);
@@ -229,7 +234,7 @@ export function registerOperations(
           ...checked.value,
           trigger: "operation",
         });
-        return runResult(await waitForRun(engine, run, op));
+        return runResult(await waitForRun(engine, store, run, op));
       } catch (error) {
         rethrow(error);
       }

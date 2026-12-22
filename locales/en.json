@@ -41,24 +41,20 @@
     "empty": "No SFTP targets yet",
     "emptyHint": "Add the SFTP server and path where restic should keep backups.",
     "name": "Name",
-    "auth": "How restic logs in to the target",
+    "auth": "How restic on a job's source host logs in to the target",
     "authKey": "Paste a private key",
-    "authTermixHost": "Use a saved Termix host's key",
     "authSourceDefault": "The source host's own ssh setup",
     "authHint": {
       "key": "The key is stored encrypted in Termix and written to a private temporary file on the source host only while restic runs.",
-      "termix-host": "Address, port, user and key come from a saved Termix host. Its key must have no passphrase.",
       "source-default": "restic runs plain ssh on the source host: its ~/.ssh/config, keys and agent decide."
     },
     "authShort": {
       "key": "key",
-      "termix-host": "termix host",
       "source-default": "source ssh"
     },
-    "termixHost": "Termix host to use as the target",
-    "termixHostHint": "The SFTP server, as saved in Termix.",
+    "termixHost": "Repository is on Termix host (optional)",
+    "termixHostHint": "If the SFTP server is saved in Termix, pick it: Test connection, Init repo and browsing then run restic right on it, opening the path as a local folder (restic must be installed there). Its Termix login should be the SFTP user, so the files belong to the user backups log in as. Without it they run on the source host of a job that uses this target.",
     "user": "SSH user",
-    "userOverride": "SSH user (blank: the Termix host's)",
     "host": "Host (name, IPv4 or IPv6)",
     "port": "Port",
     "path": "Repository path",
@@ -69,8 +65,6 @@
     "keepStored": "Leave blank to keep the stored one",
     "privateKey": "SSH private key",
     "privateKeyHint": "OpenSSH or PEM private key without a passphrase.",
-    "runnerHost": "Run restic from",
-    "runnerHostHint": "Termix host that runs Test connection, Init repo and snapshot browsing. Needs restic installed.",
     "acceptNew": "Trust the target's key on first connect",
     "acceptNewHint": "ssh StrictHostKeyChecking=accept-new, with SFTP Snap's own known_hosts file. Off: the key must already be known.",
     "test": "Test connection",
@@ -80,7 +74,10 @@
     "resticVersion": "restic",
     "repositoryId": "Repository id",
     "output": "Output",
-    "noPassword": "no password"
+    "noPassword": "no password",
+    "onTermixHost": "on Termix host",
+    "ranOn": "Ran",
+    "ranLocal": "on the target's Termix host, as a local folder"
   },
   "jobs": {
     "intro": "A job backs up paths on a source host to a target, by hand or on a schedule.",
@@ -141,8 +138,6 @@
   "snapshots": {
     "needTarget": "Add a target first",
     "target": "Target",
-    "runFrom": "Run restic from",
-    "runFromHint": "Any host with restic that can reach the target.",
     "job": "Job",
     "allJobs": "All snapshots",
     "load": "List snapshots",
@@ -165,11 +160,17 @@
     "restoreSelected_other": "Restore {{count}} selected paths",
     "restoreHost": "Restore to host",
     "targetDir": "Into folder",
-    "targetDirHint": "restic restore --target. Paths keep their full path under this folder.",
+    "targetDirHint": "Files go under this folder with their full original paths. Default: /var/tmp/sftp-snap-restore (on disk, not tmpfs). / restores in place.",
     "overwrite": "Existing files",
     "overwriteHint": "restic --overwrite (restic 0.17+; older restic always overwrites).",
     "sudoHint": "sudo -n restic, to write files your login can't.",
-    "restore": "Restore"
+    "restore": "Restore",
+    "runsOn": "restic runs on {{host}} ({{how}}).",
+    "runsOnLocal": "the target's own host, repository opened as a local folder",
+    "runsOnSftp": "over SFTP to the target",
+    "noRunner": "Pick the Termix host the repository is on in the target, or add a job that uses this target, so SFTP Snap knows where to run restic.",
+    "useDefaultDir": "Use /var/tmp/sftp-snap-restore",
+    "restoreInPlace": "Restore in place (/)"
   },
   "overwrite": {
     "always": "Always overwrite",
@@ -201,7 +202,20 @@
     "summaryText": "{{files}} files, {{changed}} new or changed, {{added}} added, {{seconds}} s",
     "command": "Command",
     "stdout": "Output",
-    "noOutput": "No output yet"
+    "noOutput": "No output yet",
+    "progress": "Backup progress",
+    "filesDone": "{{done}} of {{total}} files",
+    "bytesDone": "{{done}} of {{total}}",
+    "elapsed": "{{time}} elapsed",
+    "eta": "about {{time}} left",
+    "errorCount": "{{count}} files could not be read",
+    "checkNow": "Check now",
+    "checkSkipped": {
+      "cooldown": "Read from the host moments ago; try again in {{seconds}} s.",
+      "in_flight": "Already reading the host; try again in {{seconds}} s."
+    },
+    "polledAt": "Last read from host",
+    "notPolledYet": "not yet (within 20 s)"
   },
   "operations": {
     "listJobs": {

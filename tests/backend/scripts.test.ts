@@ -314,11 +314,55 @@ describe("detached runs", () => {
     expect(host.calls()[0]).toContain("[--overwrite] [if-changed]");
   });
 
+  it("removes a finished run's folder in the same poll session", async () => {
+    const runId = "dddddddd-2222-3333-4444-555555555555";
+    await host.exec(1, REMOTE_SHELL, {
+      stdin: restoreScript(access(), {
+        runId,
+        snapshotId: "abcdef12",
+        target: `${host.root}/restore`,
+        includes: [],
+        overwrite: "if-changed",
+      }).script,
+    });
+    const poll = await waitDone(runId);
+    expect(poll.exitCode).toBe(0);
+    const { code } = await host.exec(
+      1,
+      `test -d "$HOME/.cache/sftp-snap/runs/${runId}"`,
+    );
+    expect(code).not.toBe(0);
+    const again = await host.exec(1, REMOTE_SHELL, {
+      stdin: pollScript(runId),
+    });
+    expect(parsePoll(again.stdout).state).toBe("gone");
+  });
+
   it("reports a run whose folder is gone", async () => {
     const r = await host.exec(1, REMOTE_SHELL, {
       stdin: pollScript("cccccccc-2222-3333-4444-555555555555"),
     });
     expect(parsePoll(r.stdout).state).toBe("gone");
+  });
+});
+
+describe("local repository (target's own Termix host)", () => {
+  it("opens the path directly: no sftp.command, no key file", async () => {
+    const local = access({
+      local: true,
+      repoUrl: "/srv/restic",
+      privateKey: null,
+    });
+    const script = catConfigScript(local);
+    expect(script.display).toBe(
+      "restic -r '/srv/restic' --password-file <password-file> cat config --no-lock",
+    );
+    expect(script.script).not.toContain("sftp.command");
+    expect(script.script).not.toContain("/key");
+    const r = await host.exec(1, REMOTE_SHELL, { stdin: script.script });
+    expect(r.code).toBe(10);
+    expect(host.calls()[0]).toContain("REPO=[/srv/restic] OPT=[]");
+    expect(host.file("pw_seen")).toBe(PASSWORD);
   });
 });
 

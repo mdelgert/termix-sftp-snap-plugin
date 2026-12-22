@@ -12,7 +12,7 @@ export const BASE64_MISSING_MARK = "SFTPSNAP:base64-missing";
 export const SUDO_MARK = "SFTPSNAP:sudo-refused";
 
 export const RESTIC_INSTALL_HINT =
-  "Install restic on the source host: `sudo apt install restic` (Debian/Ubuntu), `sudo dnf install restic` (Fedora/RHEL), `sudo pacman -S restic` (Arch), `brew install restic` (macOS), or download a release from https://github.com/restic/restic/releases.";
+  "Install restic on that host: `sudo apt install restic` (Debian/Ubuntu), `sudo dnf install restic` (Fedora/RHEL), `sudo pacman -S restic` (Arch), `brew install restic` (macOS), or download a release from https://github.com/restic/restic/releases.";
 
 export type ResticErrorCode =
   | "restic_missing"
@@ -21,6 +21,7 @@ export type ResticErrorCode =
   | "repo_locked"
   | "repo_exists"
   | "ssh_failed"
+  | "disk_full"
   | "host_key"
   | "sudo"
   | "timeout"
@@ -109,7 +110,7 @@ export function explainFailure(input: {
     return {
       ...base,
       code: "restic_missing",
-      message: "restic is not installed on the source host",
+      message: "restic is not installed on the host SFTP Snap ran it on",
       hint: RESTIC_INSTALL_HINT,
     };
   }
@@ -181,6 +182,19 @@ export function explainFailure(input: {
       code: "repo_locked",
       message: "The repository is locked by another restic process",
       hint: "Wait for the other run to finish. If none is running, run `restic unlock` against the repository.",
+    };
+  }
+  if (
+    lower.includes("disk quota exceeded") ||
+    lower.includes("no space left on device")
+  ) {
+    return {
+      ...base,
+      code: "disk_full",
+      message: lower.includes("disk quota exceeded")
+        ? "The restore folder ran out of space (disk quota exceeded)"
+        : "The disk ran out of space (no space left on device)",
+      hint: "/tmp is often a small in-memory tmpfs. Restore into a folder on disk, like /var/tmp/sftp-snap-restore or your home folder, and remove what the failed run left behind.",
     };
   }
   if (

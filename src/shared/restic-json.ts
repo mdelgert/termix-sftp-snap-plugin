@@ -3,6 +3,7 @@
  * checked, since the output comes from a program on someone else's host.
  */
 import type {
+  BackupProgress,
   BackupSummary,
   LsEntry,
   LsEntryType,
@@ -185,4 +186,61 @@ export function parseBackupSummary(stdout: string): BackupSummary | null {
 export function parseResticVersion(text: string): string | null {
   const match = /restic\s+v?(\d+\.\d+\.\d+)/.exec(text);
   return match ? match[1] : null;
+}
+
+/** Whether a stdout line is one of restic's `--json` progress lines. */
+export function isStatusLine(line: string): boolean {
+  const trimmed = line.trim();
+  return (
+    trimmed.startsWith("{") && /"message_type"\s*:\s*"status"/.test(trimmed)
+  );
+}
+
+/** The newest `{"message_type":"status",...}` line, or null. */
+export function parseProgress(stdout: string): BackupProgress | null {
+  const lines = stdout.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!isStatusLine(lines[i])) continue;
+    let row: Record<string, unknown>;
+    try {
+      row = JSON.parse(lines[i].trim()) as Record<string, unknown>;
+    } catch {
+      continue; // a line cut by tail -c
+    }
+    const remaining = row.seconds_remaining;
+    return {
+      percent: Math.min(1, Math.max(0, num(row.percent_done))),
+      secondsElapsed: num(row.seconds_elapsed),
+      secondsRemaining:
+        typeof remaining === "number" && Number.isFinite(remaining)
+          ? remaining
+          : null,
+      totalFiles: num(row.total_files),
+      filesDone: num(row.files_done),
+      totalBytes: num(row.total_bytes),
+      bytesDone: num(row.bytes_done),
+      errorCount: num(row.error_count),
+      currentFiles: Array.isArray(row.current_files)
+        ? row.current_files.filter((f): f is string => typeof f === "string")
+        : [],
+    };
+  }
+  return null;
+}
+
+/**
+ * restic's stdout without the progress and summary lines (the Runs view
+ * draws those itself). Other lines, like JSON error messages, stay as is.
+ */
+export function readableOutput(stdout: string): string {
+  return stdout
+    .split("\n")
+    .filter(
+      (line) =>
+        !isStatusLine(line) &&
+        !/^\s*\{.*"message_type"\s*:\s*"summary"/.test(line),
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

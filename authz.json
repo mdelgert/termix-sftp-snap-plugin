@@ -194,6 +194,14 @@
       "params": { "id": "=00000000-0000-0000-0000-000000000000" },
       "allowed": "any",
       "note": "No run exists without restic on the test host; every caller gets 404 for this id."
+    },
+    "POST /plugin-api/sftp-snap/runs/:id/refresh": {
+      "access": "user",
+      "permission": "sftp-snap.use",
+      "resource": { "kind": "sftp-snap.run" },
+      "params": { "id": "=00000000-0000-0000-0000-000000000000" },
+      "allowed": "any",
+      "note": "No run exists without restic on the test host; every caller gets 404 for this id."
     }
   }
 }

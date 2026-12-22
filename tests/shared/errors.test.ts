@@ -12,6 +12,26 @@ import {
 const cmd = "restic -r sftp:u@h:/r cat config";
 
 describe("explainFailure keeps restic's own words", () => {
+  it("explains a full restore folder (disk quota) and points away from /tmp", () => {
+    const stderr = Array.from(
+      { length: 3 },
+      (_, i) =>
+        `ignoring error for /etc/f${i}: open /tmp/sftp-snap-restore/etc/f${i}: disk quota exceeded`,
+    ).join("\n");
+    const f = explainFailure({ exitCode: 1, stderr, command: cmd });
+    expect(f.code).toBe("disk_full");
+    expect(f.message).toMatch(/disk quota exceeded/);
+    expect(f.hint).toMatch(/\/var\/tmp\/sftp-snap-restore/);
+    expect(f.stderr).toBe(stderr);
+    expect(
+      explainFailure({
+        exitCode: 1,
+        stderr: "write /data/x: no space left on device",
+        command: cmd,
+      }).code,
+    ).toBe("disk_full");
+  });
+
   it("names a missing restic and gives the install hint", () => {
     const f = explainFailure({
       exitCode: 127,
