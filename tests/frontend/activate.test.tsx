@@ -298,4 +298,48 @@ describe("sftp-snap frontend", () => {
     expect(detail.textContent).toContain(RUNNING.command);
     expect(api.post).not.toHaveBeenCalled();
   });
+
+  it("shows a copyable folder setup command for the typed repository path", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    rendered = await renderWithApp(plugin, {
+      manifest,
+      locales,
+      api: apiWith(async () => ({ data: {} })) as never,
+    });
+    rendered.renderTab("sftp-snap", { isVisible: true });
+    await screen.findByText("Office NAS");
+    fireEvent.click(screen.getByText(locales.targets.add));
+    expect(
+      await screen.findByText(locales.targets.folderHelper.title),
+    ).toBeTruthy();
+    expect(screen.getByText(locales.targets.folderHelper.note)).toBeTruthy();
+    const command = () =>
+      screen.getByTestId("target-folder-command").textContent;
+    expect(command()).toBe(
+      'sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 /srv/restic',
+    );
+    fireEvent.change(screen.getByDisplayValue("/srv/restic"), {
+      target: { value: "/srv/my backups" },
+    });
+    expect(command()).toBe(
+      'sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 \'/srv/my backups\'',
+    );
+    fireEvent.change(screen.getByDisplayValue("/srv/my backups"), {
+      target: { value: "" },
+    });
+    expect(command()).toMatch(/ \/srv\/restic$/);
+    fireEvent.click(
+      screen.getByRole("button", { name: locales.targets.folderHelper.copy }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      'sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 /srv/restic',
+    );
+    expect(
+      await screen.findByText(locales.targets.folderHelper.copied),
+    ).toBeTruthy();
+  });
 });

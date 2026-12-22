@@ -1,7 +1,7 @@
 {
   "id": "sftp-snap",
   "name": "SFTP Snap",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "Native restic backups from your hosts to an SFTP target: test, init, back up on a schedule, browse snapshots and restore, with restic's real errors shown.",
   "author": {
     "name": "Matthew Elgert"

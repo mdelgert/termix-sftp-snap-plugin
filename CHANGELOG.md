@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+### Added
+
+- "Create target folder on server" in the Target form: the one-line `sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 <path>` for the repository path you type (default `/srv/restic`, quoted for the shell when needed) with a Copy button, to run on the SFTP server as the SSH user before Test connection or Init repo. SFTP Snap never runs sudo itself.
+- README Setup section with the same command.
+
+### Changed
+
+- First stable release; no other changes from 0.1.1.
+
 ## 0.1.1
 
 ### Fixed

@@ -77,7 +77,14 @@
     "noPassword": "no password",
     "onTermixHost": "on Termix host",
     "ranOn": "Ran",
-    "ranLocal": "on the target's Termix host, as a local folder"
+    "ranLocal": "on the target's Termix host, as a local folder",
+    "folderHelper": {
+      "title": "Create target folder on server",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Select and copy",
+      "note": "Run this on the target SFTP server as the SSH user you connect with, before Test connection or Init repo."
+    }
   },
   "jobs": {
     "intro": "A job backs up paths on a source host to a target, by hand or on a schedule.",

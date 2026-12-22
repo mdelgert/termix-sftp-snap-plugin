@@ -20,7 +20,10 @@ import {
   TextField,
 } from "@termix-ssh/plugin-sdk/ui";
 import {
+  Check,
   CheckCircle2,
+  Copy,
+  FolderPlus,
   HardDriveUpload,
   Pencil,
   PlugZap,
@@ -28,6 +31,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { buildRepoUrl } from "../shared/repo-url.js";
+import { DEFAULT_REPO_PATH, targetFolderCommand } from "../shared/setup.js";
 import type { TargetAuth, TargetView } from "../shared/types.js";
 import { del, post, put, toFailure, type ApiFailure } from "./api.js";
 import { ErrorBox, HostSelect } from "./common.js";
@@ -57,13 +61,89 @@ function draftOf(target: TargetView | null): Draft {
     user: target?.user ?? "",
     host: target?.host ?? "",
     port: target?.port ?? 22,
-    path: target?.path ?? "/srv/restic",
+    path: target?.path ?? DEFAULT_REPO_PATH,
     acceptNewHostKey: target?.acceptNewHostKey ?? true,
     password: "",
     privateKey: "",
     hasPassword: target?.hasPassword ?? false,
     hasKey: target?.hasKey ?? false,
   };
+}
+
+/** Copies text, falling back to a hidden textarea where the API is blocked. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+}
+
+/**
+ * "Create target folder on server": the one-liner for the path typed in the
+ * form. SFTP Snap never runs it; the user does, on the SFTP server.
+ */
+export function TargetFolderHelper({ path }: { path: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const command = targetFolderCommand(path);
+  const copy = async () => {
+    setCopied((await copyText(command)) ? "yes" : "no");
+    setTimeout(() => setCopied(null), 2000);
+  };
+  return (
+    <div
+      className="flex flex-col gap-1.5 border border-border p-2"
+      data-testid="target-folder-helper"
+    >
+      <div className="flex items-center gap-1.5 text-xs font-semibold">
+        <FolderPlus className="size-3.5" /> {t("targets.folderHelper.title")}
+      </div>
+      <div className="flex items-stretch gap-1">
+        <code
+          className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap bg-muted px-2 py-1.5 font-mono text-[11px]"
+          data-testid="target-folder-command"
+        >
+          {command}
+        </code>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={copy}
+          aria-label={t("targets.folderHelper.copy")}
+        >
+          {copied === "yes" ? (
+            <Check className="size-3.5" />
+          ) : (
+            <Copy className="size-3.5" />
+          )}{" "}
+          {copied === "yes"
+            ? t("targets.folderHelper.copied")
+            : copied === "no"
+              ? t("targets.folderHelper.copyFailed")
+              : t("targets.folderHelper.copy")}
+        </Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {t("targets.folderHelper.note")}
+      </p>
+    </div>
+  );
 }
 
 function TargetEditor({
@@ -191,6 +271,7 @@ function TargetEditor({
             hint={t("targets.pathHint")}
           />
         </FieldPair>
+        <TargetFolderHelper path={draft.path} />
         {preview && (
           <p className="text-xs text-muted-foreground">
             {t("targets.repoUrl")}: <span className="font-mono">{preview}</span>

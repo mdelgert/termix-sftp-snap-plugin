@@ -50,6 +50,29 @@ Or install a release file by hand: download `sftp-snap-<version>.tmxplug` from
 - **An SFTP login with a key** on the target. restic runs `ssh` with `BatchMode=yes`, so
   password logins and keys with a passphrase can't work.
 
+## Setup
+
+### Create the target folder on the SFTP server
+
+Before **Test connection** or **Init repo**, create the repository folder on the SFTP
+server, owned by the SSH user restic logs in as and readable only by it (`700`). Log in to
+the SFTP server **as that user** and run:
+
+```bash
+sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 /srv/restic
+```
+
+For another folder, replace `/srv/restic` with your repository path, in single quotes if
+it has spaces or special characters:
+
+```bash
+sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 '/srv/my backups'
+```
+
+`install -d` creates the folder (and missing parents), and `$(id -un)`/`$(id -gn)` make the
+current user and group its owner. The Target form shows the same command for the path you
+type, with a **Copy** button. SFTP Snap never runs `sudo` itself.
+
 ## Configure
 
 ### 1. Targets
@@ -140,8 +163,11 @@ A failed operation's error carries restic's exit code, stderr and hint.
 You need two machines (or containers) reachable from each other, both saved in Termix:
 **source** (with restic) and **sftp** (with an SSH login for backups).
 
-1. **Prepare the SFTP side.** On `sftp`: `sudo useradd -m backup && sudo mkdir -p /srv/restic && sudo chown backup /srv/restic`.
-   Make a key pair (`ssh-keygen -t ed25519 -N '' -f sftp-snap-test`) and add
+1. **Prepare the SFTP side.** On `sftp`: `sudo useradd -m backup`, then create the folder
+   for that user. As [Setup](#setup) shows, run as the SSH user itself the command is
+   `sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 700 /srv/restic`; a new `backup` user
+   usually has no sudo, so run it from your admin login with the user named instead:
+   `sudo install -d -o backup -g backup -m 700 /srv/restic`. Make a key pair (`ssh-keygen -t ed25519 -N '' -f sftp-snap-test`) and add
    `sftp-snap-test.pub` to `~backup/.ssh/authorized_keys`.
 2. **Prepare the source.** Install restic (`sudo apt install restic`). In SFTP Snap,
    **Jobs → Add job → Check restic on this host** should say `restic X.Y.Z found`.
