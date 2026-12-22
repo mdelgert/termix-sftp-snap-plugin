@@ -2,7 +2,7 @@
  * restic's native sftp backend: repository URLs and the ssh command restic
  * starts. Pure functions, no Termix imports.
  *
- * restic accepts two forms (https://restic.readthedocs.io, "SFTP"):
+ * restic accepts two forms (restic manual, "Preparing a new repository", SFTP):
  *   sftp:user@host:/srv/repo         port 22, absolute path
  *   sftp:user@host:repo              port 22, relative to the login's home
  *   sftp://user@host:2222//srv/repo  custom port, absolute path

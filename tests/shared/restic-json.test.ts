@@ -246,7 +246,7 @@ describe("backup progress", () => {
 
   it("drops status and summary JSON from the readable output, keeping the rest", () => {
     const err =
-      '{"message_type":"error","error":{"message":"permission denied"},"item":"/etc/shadow"}';
+      '{"message_type":"error","error":{"message":"permission denied"},"item":"/var/data/unreadable.txt"}';
     const out = [
       status(0.1),
       "using parent snapshot abc",

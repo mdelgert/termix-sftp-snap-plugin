@@ -18,6 +18,7 @@ import {
   until,
   type FakeHost,
 } from "../fixtures/fake-host.js";
+import { KEY_BEGIN } from "../fixtures/fake-key.js";
 
 const manifest = manifestJson as unknown as PluginManifest;
 const PASSWORD = "repo-password-1234";
@@ -205,7 +206,7 @@ describe("targets", () => {
       hasKey: true,
     });
     expect(list.text).not.toContain(PASSWORD);
-    expect(list.text).not.toContain("PRIVATE KEY");
+    expect(list.text).not.toContain(KEY_BEGIN);
     expect([...mock.secretStore.values()]).toEqual(
       expect.arrayContaining([PASSWORD, TEST_KEY]),
     );

@@ -21,6 +21,7 @@ import {
   until,
   type FakeHost,
 } from "../fixtures/fake-host.js";
+import { KEY_BEGIN } from "../fixtures/fake-key.js";
 
 const PASSWORD = "s3cret-Repo-P@ss 'with quotes' $HOME";
 
@@ -66,7 +67,7 @@ describe("secrets never reach argv or the display command", () => {
     const script = catConfigScript(access());
     expect(REMOTE_SHELL).toBe("sh -s");
     expect(script.script).not.toContain(PASSWORD);
-    expect(script.script).not.toContain("BEGIN OPENSSH PRIVATE KEY");
+    expect(script.script).not.toContain(KEY_BEGIN);
     expect(script.script).toContain(toBase64(PASSWORD));
     expect(script.display).not.toContain(PASSWORD);
     expect(script.display).not.toContain(toBase64(PASSWORD));
@@ -386,7 +387,7 @@ describe("parsePoll", () => {
         "SFTPSNAP:section=out",
         "line1",
         "SFTPSNAP:section=err",
-        "warn: unreadable /etc/shadow",
+        "warn: unreadable /var/data/unreadable.txt",
         "SFTPSNAP:section=forget",
         "",
         "SFTPSNAP:section=init",
@@ -398,7 +399,7 @@ describe("parsePoll", () => {
       exitCode: 3,
       forgetExitCode: 0,
       out: "line1",
-      err: "warn: unreadable /etc/shadow",
+      err: "warn: unreadable /var/data/unreadable.txt",
       forget: "",
       init: "",
     });

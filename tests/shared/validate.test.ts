@@ -8,9 +8,9 @@ import {
   normalizeTarget,
   restoreDirWarning,
 } from "../../src/shared/validate.js";
+import { fakeKey } from "../fixtures/fake-key.js";
 
-const KEY =
-  "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----";
+const KEY = fakeKey("fake-key-body");
 
 describe("checkTarget", () => {
   const good = {

@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fakeKey } from "./fake-key.js";
 
 const FAKE_RESTIC = String.raw`#!/bin/sh
 # Fake restic for SFTP Snap's tests.
@@ -182,7 +183,7 @@ export async function until(
   throw new Error("timed out waiting");
 }
 
-export const TEST_KEY = `-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
-QyNTUxOQAAACBVeryS3cretTestKeyMaterialNotARealKeyAtAll00000000000000AAA
------END OPENSSH PRIVATE KEY-----`;
+export const TEST_KEY = fakeKey(
+  "fake-test-key-body-line-one-not-a-real-key",
+  "fake-test-key-body-line-two-not-a-real-key",
+);

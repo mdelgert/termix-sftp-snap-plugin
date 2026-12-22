@@ -26,7 +26,7 @@ facing changes are in `CHANGELOG.md`; manifest, package.json and the newest CHAN
 
 ## About this plugin
 
-- What it does (1.0.0): restic backups to an SFTP target with restic's native `sftp:` backend. One tab
+- What it does (1.0.1): restic backups to an SFTP target with restic's native `sftp:` backend. One tab
   (`sftp-snap`) with Targets, Jobs, Snapshots and Runs views. Id `sftp-snap`; it is not the official
   `backups` plugin and must never take that id.
 - Layout: `src/shared/` pure code (repo URL + ssh command, cron, restic JSON parsing, errors/redaction,

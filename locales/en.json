@@ -84,7 +84,8 @@
       "copied": "Copied",
       "copyFailed": "Select and copy",
       "note": "Run this on the target SFTP server as the SSH user you connect with, before Test connection or Init repo."
-    }
+    },
+    "privateKeyPlaceholder": "Paste your OpenSSH private key here"
   },
   "jobs": {
     "intro": "A job backs up paths on a source host to a target, by hand or on a schedule.",

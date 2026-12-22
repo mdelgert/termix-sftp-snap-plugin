@@ -305,7 +305,7 @@ function TargetEditor({
             placeholder={
               draft.hasKey
                 ? t("targets.keepStored")
-                : "-----BEGIN OPENSSH PRIVATE KEY-----"
+                : t("targets.privateKeyPlaceholder")
             }
             rows={5}
             mono

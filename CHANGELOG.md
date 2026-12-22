@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+### Changed
+
+- The SSH key field's placeholder now reads "Paste your OpenSSH private key here" instead of showing a key header.
+- Test fixtures no longer contain anything that looks like a real private key or a system credential file path, so automated secret scanners don't flag the source. No behaviour changes.
+
 ## 1.0.0
 
 ### Added

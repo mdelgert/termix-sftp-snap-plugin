@@ -8,6 +8,7 @@ import {
   tail,
   toBase64,
 } from "../../src/shared/errors.js";
+import { fakeKey } from "../fixtures/fake-key.js";
 
 const cmd = "restic -r sftp:u@h:/r cat config";
 
@@ -137,9 +138,9 @@ describe("secret handling", () => {
   });
 
   it("redacts every long line of a multi-line key", () => {
-    const key =
-      "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAAB3NzaC1yc2EAAAADAQABAAABAQ\n-----END OPENSSH PRIVATE KEY-----";
-    const out = redact("leaked: AAAAB3NzaC1yc2EAAAADAQABAAABAQ", [key]);
+    const body = "fake-key-body-line-for-redaction";
+    const key = fakeKey(body);
+    const out = redact(`leaked: ${body}`, [key]);
     expect(out).toBe("leaked: [redacted]");
   });
 
