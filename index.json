@@ -1,0 +1,155 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Termix-SSH/Termix-Registry/main/registry-index-schema.json",
+  "registry": "mdelgert-sftp-snap",
+  "name": "SFTP Snap Custom Registry",
+  "apiVersion": 1,
+  "publicKey": "/p3My83XAUyOY825fIkfOqmsk/N8VxlTq6cmaiRDO0Q=",
+  "updatedAt": "2026-12-22T01:26:48.624Z",
+  "plugins": [
+    {
+      "id": "sftp-snap",
+      "name": "SFTP Snap",
+      "description": "Native restic backups from your hosts to an SFTP target: test, init, back up on a schedule, browse snapshots and restore, with restic's real errors shown.",
+      "author": "Matthew Elgert",
+      "category": "Files & Transfer",
+      "repository": "https://github.com/mdelgert/termix-sftp-snap-plugin",
+      "icon": "HardDriveUpload",
+      "features": [
+        "SFTP only: restic's native sftp: backend, custom ports and IPv6 included",
+        "Log in to the target with a pasted key or the source host's own ssh setup; pick the target from your saved Termix hosts",
+        "Repository password and keys kept in Termix's encrypted secrets, never on a command line",
+        "Test connection (restic cat config) and Init repo (restic init) buttons",
+        "Backup jobs with paths, excludes, daily/weekly/custom cron schedules and keep-last/daily/weekly/monthly retention",
+        "Run backup now; long runs are detached on the host and polled, with run history and logs",
+        "Browse snapshots one folder at a time (never a recursive listing) and restore all or chosen paths",
+        "restic's real exit code and stderr shown on every failure, with a hint",
+        "Operations for Automations and Operations Center: run backup, list snapshots, restore"
+      ],
+      "docs": "https://github.com/mdelgert/termix-sftp-snap-plugin/tree/main/docs",
+      "contributes": [
+        "operations",
+        "permissions",
+        "tabs"
+      ],
+      "versions": [],
+      "gated": [
+        {
+          "version": "1.0.1",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v1.0.1/sftp-snap-1.0.1.tmxplug",
+          "sha256": "6ee5bb5859bbf862aefd64b5c0ff722ff7eaca895385208742486d1870cc43b6",
+          "signature": "dBiBdrK1+gmOEDsE4ugkeU4ggw3Se4tbsoVFPm622hHMqTMG5eqTFHPpTBuQZKwT5EY5iMv4k1NUEMKl5rdgDg==",
+          "size": 149550,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "kv:own",
+            "secrets:own",
+            "users:impersonate",
+            "operations:provide"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/tag/v1.0.1",
+          "notes": "### Changed\n\n- The SSH key field's placeholder now reads \"Paste your OpenSSH private key here\" instead of showing a key header.\n- Test fixtures no longer contain anything that looks like a real private key or a system credential file path, so automated secret scanners don't flag the source. No behaviour changes.",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v1.0.1/sftp-snap-1.0.1.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-22T01:26:21.000Z"
+        },
+        {
+          "version": "1.0.0",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v1.0.0/sftp-snap-1.0.0.tmxplug",
+          "sha256": "f15028ab44102f3a06ae1330dc0f351c4f137646ed5b33468af5f39cd7c2eb19",
+          "signature": "/WSYtXwel8h5mVpY+IhXJqMzJGf2UsaXWxRNvuHRMvzVJddTEfmuk18QrxDBs91RDLFOgjS44a2NdrgncNsFBw==",
+          "size": 149433,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "kv:own",
+            "secrets:own",
+            "users:impersonate",
+            "operations:provide"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/tag/v1.0.0",
+          "notes": "### Added\n\n- \"Create target folder on server\" in the Target form: the one-line `sudo install -d -o \"$(id -un)\" -g \"$(id -gn)\" -m 700 <path>` for the repository path you type (default `/srv/restic`, quoted for the shell when needed) with a Copy button, to run on the SFTP server as the SSH user before Test connection or Init repo. SFTP Snap never runs sudo itself.\n- README Setup section with the same command.\n\n### Changed\n\n- First stable release; no other changes from 0.1.1.",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v1.0.0/sftp-snap-1.0.0.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-22T01:02:31.000Z"
+        },
+        {
+          "version": "0.1.1",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v0.1.1/sftp-snap-0.1.1.tmxplug",
+          "sha256": "f2dcf1c642f5aa2f8c2b6f808875b2045cf28def6127cc5cf9c8edda6fbf1ed8",
+          "signature": "XfF92b0PQ0meLhk8R/FC4M6xg/HH9Y5YehvL4i8jIfPM44zYNKc2A/A9rxLWwrQMe636fxsrXL+EP+JicfG5AQ==",
+          "size": 145885,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "kv:own",
+            "secrets:own",
+            "users:impersonate",
+            "operations:provide"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/tag/v0.1.1",
+          "notes": "### Fixed\n\n- Watching a run no longer opens SSH connections: the Runs view and operations read the stored run, and one background poller reads the host every 20 seconds, never two sessions to one host at once and at most once per 15 seconds per run. 0.1.0 could open about 16 connections a minute and trip `ufw limit 22/tcp` (`connect ECONNREFUSED ...:22`). A finished run's folder is now removed in the same session, and a run that ends just as it is polled is reported as finished instead of \"lost\".\n- Removed \"Use a saved Termix host's key\": Termix removes keys and passwords from hosts it gives a plugin without the critical `credentials:read` capability, so it always failed with \"has no private key SFTP Snap can use\". Existing targets with it switch to the source host's own ssh setup.\n- Restores default to `/var/tmp/sftp-snap-restore` instead of `/tmp`, which is often a small tmpfs (`disk quota exceeded`). `disk quota exceeded` and `no space left on device` now get their own message and hint.\n\n### Changed\n\n- The target form has no \"Run restic from\" host. Pick the Termix host the repository is on (optional): Test connection, Init repo and browsing then run restic there against the local path; otherwise they run on a job's source host.\n- The Snapshots view picks where restic runs from the job or target, and says which.\n\n### Added\n\n- Backup progress in the Runs view (percent, files and bytes done, time left, current file) instead of restic's raw JSON status lines; the raw stderr and command stay visible.\n- \"Check now\" for a running run, held to the same 15 second limit.\n- \"Restore in place (/)\" and a warning for `/tmp` and `/` restore folders.",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v0.1.1/sftp-snap-0.1.1.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-22T00:40:07.000Z"
+        },
+        {
+          "version": "0.1.0",
+          "api": "2",
+          "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v0.1.0/sftp-snap-0.1.0.tmxplug",
+          "sha256": "9bb3614fd384b6b09a1b2434703fd8945c3c7054222aa8cdaf03e83999b0af26",
+          "signature": "wq++EAp5UTsNwhFE5bvnFMm5fd45xzMgw8/lG6NVp4RmmLalkqrawVs3tEwvVfYbYL/pBsVVm1zsNHu9CJ1nBw==",
+          "size": 130611,
+          "capabilities": [
+            "ui:surface",
+            "network:serve",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "kv:own",
+            "secrets:own",
+            "users:impersonate",
+            "operations:provide"
+          ],
+          "engine": {
+            "api": "^2.0.0",
+            "termix": ">=26.11.2-0"
+          },
+          "releaseNotesUrl": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/tag/v0.1.0",
+          "notes": "### Added\n\n- SFTP targets for restic's native `sftp:` backend, with custom ports and IPv6, logging in with a pasted key, a saved Termix host's key or the source host's own ssh setup\n- Repository password and SSH key kept in Termix's encrypted secrets and handed to restic as private temporary files, never on a command line\n- Test connection (`restic cat config`) and Init repo (`restic init`)\n- Backup jobs: source host, paths, excludes, daily, weekly or custom cron schedules, retention with `restic forget --prune`, sudo and create-on-first-backup options\n- Run backup now; backups and restores run detached on the source host and are polled, with run history and logs\n- Snapshot list (`restic snapshots --json`) and a folder by folder browser (`restic ls --json` without recursion, capped at 5000 entries)\n- Restore a whole snapshot or chosen paths into a folder, with restic's overwrite modes\n- restic's real exit code, stderr and command on every failure, with a hint\n- Operations `sftp-snap.run-backup`, `sftp-snap.list-snapshots`, `sftp-snap.restore` and `sftp-snap.list-jobs` for Automations and Operations Center",
+          "provenance": {
+            "url": "https://github.com/mdelgert/termix-sftp-snap-plugin/releases/download/v0.1.0/sftp-snap-0.1.0.tmxplug.sigstore.json"
+          },
+          "publishedAt": "2026-12-21T22:50:37.000Z"
+        }
+      ]
+    }
+  ]
+}
