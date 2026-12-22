@@ -374,10 +374,16 @@ export function pollScript(runId: string): string {
       `SNAP=${SNAP_HOME}`,
       `D=${d}`,
       "[ -d \"$D\" ] || { echo 'SFTPSNAP:state=gone'; exit 0; }",
-      'if [ -f "$D/done" ]; then echo "SFTPSNAP:state=done"',
+      // The state is decided once and every later step uses it. A run that
+      // ends between the done check and the pid check is "done", not "lost":
+      // the runner writes done before it exits, so look again.
+      "st=lost",
+      'if [ -f "$D/done" ]; then st=done',
       'else pid=$(cat "$D/pid" 2>/dev/null)',
-      '  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "SFTPSNAP:state=running"; else echo "SFTPSNAP:state=lost"; fi',
+      '  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then st=running',
+      '  elif [ -f "$D/done" ]; then st=done; fi',
       "fi",
+      'echo "SFTPSNAP:state=$st"',
       'for f in rc.main rc.forget; do [ -f "$D/$f" ] && echo "SFTPSNAP:$f=$(cat "$D/$f")"; done',
       `echo '${SECTION}out'; tail -c 65536 "$D/out" 2>/dev/null; echo`,
       `echo '${SECTION}err'; tail -c 32768 "$D/err" 2>/dev/null; echo`,
@@ -385,7 +391,8 @@ export function pollScript(runId: string): string {
       `echo '${SECTION}init'; tail -c 4096 "$D/init.out" 2>/dev/null; echo`,
       `echo '${SECTION}end'`,
       // A finished run's folder goes in the same session: no second login.
-      'if [ -f "$D/done" ]; then rm -rf "$D"; fi',
+      // Only when this poll reported "done", so nothing it did not read is lost.
+      'if [ "$st" = done ]; then rm -rf "$D"; fi',
     ].join("\n") + "\n"
   );
 }

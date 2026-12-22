@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Watching a run no longer opens SSH connections: the Runs view and operations read the stored run, and one background poller reads the host every 20 seconds, never two sessions to one host at once and at most once per 15 seconds per run. 0.1.0 could open about 16 connections a minute and trip `ufw limit 22/tcp` (`connect ECONNREFUSED ...:22`). A finished run's folder is now removed in the same session.
+- Watching a run no longer opens SSH connections: the Runs view and operations read the stored run, and one background poller reads the host every 20 seconds, never two sessions to one host at once and at most once per 15 seconds per run. 0.1.0 could open about 16 connections a minute and trip `ufw limit 22/tcp` (`connect ECONNREFUSED ...:22`). A finished run's folder is now removed in the same session, and a run that ends just as it is polled is reported as finished instead of "lost".
 - Removed "Use a saved Termix host's key": Termix removes keys and passwords from hosts it gives a plugin without the critical `credentials:read` capability, so it always failed with "has no private key SFTP Snap can use". Existing targets with it switch to the source host's own ssh setup.
 - Restores default to `/var/tmp/sftp-snap-restore` instead of `/tmp`, which is often a small tmpfs (`disk quota exceeded`). `disk quota exceeded` and `no space left on device` now get their own message and hint.
 

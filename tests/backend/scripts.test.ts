@@ -338,6 +338,16 @@ describe("detached runs", () => {
     expect(parsePoll(again.stdout).state).toBe("gone");
   });
 
+  it("keeps the folder of a run it reports as lost", async () => {
+    const runId = "eeeeeeee-2222-3333-4444-555555555555";
+    const dir = `$HOME/.cache/sftp-snap/runs/${runId}`;
+    // A pid that is not running and no done file: restic was killed.
+    await host.exec(1, `mkdir -p "${dir}" && echo 999999 > "${dir}/pid"`);
+    const r = await host.exec(1, REMOTE_SHELL, { stdin: pollScript(runId) });
+    expect(parsePoll(r.stdout).state).toBe("lost");
+    expect((await host.exec(1, `test -d "${dir}"`)).code).toBe(0);
+  });
+
   it("reports a run whose folder is gone", async () => {
     const r = await host.exec(1, REMOTE_SHELL, {
       stdin: pollScript("cccccccc-2222-3333-4444-555555555555"),

@@ -193,7 +193,8 @@ describe("operations", () => {
     await activate(mock.ctx);
     const store = new Store(mock.ctx.kv);
     await store.saveTarget(target);
-    await store.saveJob(job);
+    // Manual only, so the schedule tick run below can't start it first.
+    await store.saveJob({ ...job, cron: "", preset: "none", nextRunAt: null });
     {
       // The operation only reads the store; the background poll schedule
       // reads the host, so run it while the operation waits.
